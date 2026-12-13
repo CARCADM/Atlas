@@ -1,0 +1,58 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Atlas: Run Lua scene",
+            "type": "process",
+            "command": "${workspaceFolder}/Runtime/Launcher.exe",
+            "args": [
+                "${workspaceFolder}/project"
+            ],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Atlas: Rebuild release and ZIP",
+            "type": "process",
+            "command": "python",
+            "args": [
+                "packager.py",
+                "project",
+                "--release",
+                "--zip",
+                "--overwrite"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Atlas: Rebuild debug",
+            "type": "process",
+            "command": "python",
+            "args": [
+                "packager.py",
+                "project",
+                "--debug",
+                "--output",
+                "Builds/Debug",
+                "--overwrite"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

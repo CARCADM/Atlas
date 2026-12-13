@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Engine\AtlasEngineRuntime.dir\$(Configuration)\event.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Engine\AtlasEngineRuntime.dir\$(Configuration)\transform.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Engine\AtlasEngineRuntime.dir\$(Configuration)\util.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Engine\AtlasEngineRuntime.dir\$(Configuration)\window.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Renderer\AtlasRenderer.dir\$(Configuration)\assets.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Renderer\AtlasRenderer.dir\$(Configuration)\core.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Renderer\AtlasRenderer.dir\$(Configuration)\light.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Renderer\AtlasRenderer.dir\$(Configuration)\renderer.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Renderer\AtlasRenderer.dir\$(Configuration)\texture.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Physics\AtlasPhysics.dir\$(Configuration)\Collisions.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\mottc\Desktop\AtlasEngine\build\Physics\AtlasPhysics.dir\$(Configuration)\PhysicsObject.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Object Libraries">
+      <UniqueIdentifier>{F3C04711-C75F-3341-9FBE-21C0E6DBF5D2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

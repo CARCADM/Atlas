@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\Physics\source\Collisions.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\Physics\source\PhysicsObject.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\Physics\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{3AB389BB-1F86-3208-A378-9C3C4E47DAAF}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

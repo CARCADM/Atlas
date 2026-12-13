@@ -50,6 +50,10 @@ assert(type(title) == "string" and not title:find("%z"), "window.title must be a
 local vsync = window.vsync
 if vsync == nil then vsync = true end
 assert(type(vsync) == "boolean", "window.vsync must be a boolean")
+local flags = window.flags
+if flags == nil then flags = WindowFlags.Resizable end
+assert(math.type(flags) == "integer" and flags >= 0 and flags <= 0xffffffff,
+       "window.flags must be a WindowFlags bit mask")
 
 local scripts = config.scripts
 assert(type(scripts) == "table", "scripts must be an ordered array of tables")
@@ -88,7 +92,7 @@ local function update(deltaTime)
     end
 end
 return start, update, title, dimension(window.width, 800, "window.width"),
-       dimension(window.height, 600, "window.height"), vsync
+       dimension(window.height, 600, "window.height"), vsync, flags
 )lua";
 
 int traceback(lua_State* state)
@@ -138,30 +142,31 @@ void run(const fs::path& directory)
     checkLua(lua, luaL_loadbufferx(lua, lifecycle, sizeof(lifecycle) - 1, "=Atlas launcher", "t"), "Launcher");
     checkLua(lua, luaL_loadfilex(lua, entry, release ? "b" : "t"), entry);
     checkLua(lua, lua_pcall(lua, 0, 1, handler), entry);
-    checkLua(lua, lua_pcall(lua, 1, 6, handler), "Application configuration");
+    checkLua(lua, lua_pcall(lua, 1, 7, handler), "Application configuration");
 
     const int start = handler + 1;
     const int update = start + 1;
-    const char* title = lua_tostring(lua, -4);
-    const int width = static_cast<int>(lua_tointeger(lua, -3));
-    const int height = static_cast<int>(lua_tointeger(lua, -2));
-    const bool vsync = lua_toboolean(lua, -1) != 0;
-    Window& window = windowOwner.emplace(title, width, height);
+    const char* title = lua_tostring(lua, -5);
+    const int width = static_cast<int>(lua_tointeger(lua, -4));
+    const int height = static_cast<int>(lua_tointeger(lua, -3));
+    const bool vsync = lua_toboolean(lua, -2) != 0;
+    const auto flags = static_cast<WindowFlags>(lua_tointeger(lua, -1));
+    Window& window = windowOwner.emplace(title, width, height, flags);
     bindings.window = &window;
+    bindings.selected = &window;
     if (!window.setVSync(vsync))
         std::cerr << "The graphics driver declined the requested vsync setting.\n";
-    lua_pop(lua, 4);
+    lua_pop(lua, 5);
     lua_pushvalue(lua, start);
     checkLua(lua, lua_pcall(lua, 0, 0, handler), "Start");
 
     while (window.isOpen() && EventBus::PollEvents()) {
-        bindings.drawing = window.beginFrame(bindings.background);
+        if (!window.isOpen()) break;
+        bindings.beginFrame();
         lua_pushvalue(lua, update);
         lua_pushnumber(lua, Engine::GetDeltaTime());
         checkLua(lua, lua_pcall(lua, 1, 0, handler), "Update");
-        if (bindings.drawing && window.isOpen()) window.present();
-        else std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        bindings.drawing = false;
+        if (!bindings.present()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 }
 }

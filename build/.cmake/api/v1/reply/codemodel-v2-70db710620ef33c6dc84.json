@@ -1,0 +1,1436 @@
+{
+	"configurations" : 
+	[
+		{
+			"abstractTargets" : 
+			[
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasMathTypes::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasMathTypes-Debug-e8911ea98ae7ab80c3b2.json",
+					"name" : "AtlasMathTypes",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "Git::Git::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-Git__Git-Debug-22ebb3872d3451e12a5e.json",
+					"name" : "Git::Git",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GL::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GL-Debug-81c94e839977c27b1e0f.json",
+					"name" : "OpenGL::GL",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GLU::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GLU-Debug-20eb514ca31c7882d692.json",
+					"name" : "OpenGL::GLU",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-collector-Debug-ba6cb97561b1c6e0a773.json",
+					"name" : "SDL3-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_Headers::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_Headers-Debug-66c0a4bd4934b4cbd814.json",
+					"name" : "SDL3_Headers",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_test-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_test-collector-Debug-97b89e8a45835860f876.json",
+					"name" : "SDL3_test-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-Debug-ab7f62e88612977b6a7e.json",
+					"name" : "glm",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm-header-only::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-header-only-Debug-2a97e86bf776b06eafa5.json",
+					"name" : "glm-header-only",
+					"projectIndex" : 2
+				}
+			],
+			"directories" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						2,
+						3
+					],
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						2,
+						4,
+						5,
+						6
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-f0effa633d64caedf7aa.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"build" : "_dependencies/SDL",
+					"jsonFile" : "directory-_dependencies.SDL-Debug-363f0a725f8b28dcb0bb.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "_dependencies/SDL",
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"build" : "_dependencies/glm",
+					"childIndexes" : 
+					[
+						3
+					],
+					"jsonFile" : "directory-_dependencies.glm-Debug-393dbb674545d4465ebd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm",
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"build" : "_dependencies/glm/glm",
+					"jsonFile" : "directory-_dependencies.glm.glm-Debug-123e49b8633207f283dd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm/glm"
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						0
+					],
+					"build" : "Engine",
+					"jsonFile" : "directory-Engine-Debug-ada311b6ef8c12375156.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Engine",
+					"targetIndexes" : 
+					[
+						4
+					]
+				},
+				{
+					"build" : "Renderer",
+					"jsonFile" : "directory-Renderer-Debug-26b69c1041a2a22dd9f5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Renderer",
+					"targetIndexes" : 
+					[
+						6
+					]
+				},
+				{
+					"build" : "Physics",
+					"jsonFile" : "directory-Physics-Debug-ccf3029b0b37c028bea1.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Physics",
+					"targetIndexes" : 
+					[
+						5
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						0,
+						2,
+						3
+					],
+					"childIndexes" : 
+					[
+						1,
+						2
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						4,
+						5,
+						6
+					],
+					"name" : "AtlasEngine",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						4,
+						5,
+						6,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "SDL3",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"directoryIndexes" : 
+					[
+						2,
+						3
+					],
+					"name" : "glm",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-Debug-9c1eb9baf3a802c4651d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-ALL_BUILD-Debug-48554b214d1b692a185d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@dc59abcf98be2fa87259",
+					"jsonFile" : "target-ALL_BUILD-Debug-e6616d3663332d3bffb2.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "AtlasEngine::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-AtlasEngine-Debug-eab397acba0c484d5511.json",
+					"name" : "AtlasEngine",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasEngineRuntime::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasEngineRuntime-Debug-8b40ea5925585a58d546.json",
+					"name" : "AtlasEngineRuntime",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "AtlasPhysics::@b19fc5f2f17e865e287b",
+					"jsonFile" : "target-AtlasPhysics-Debug-9b4273dcbaef0d9a23a9.json",
+					"name" : "AtlasPhysics",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 5,
+					"id" : "AtlasRenderer::@a8a25587d7e365c2040d",
+					"jsonFile" : "target-AtlasRenderer-Debug-32745af5c0f0e7c2a3ef.json",
+					"name" : "AtlasRenderer",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-static::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-static-Debug-99b480e1e9d74bad08a9.json",
+					"name" : "SDL3-static",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-Debug-22791043d44cdabe1cb8.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "glad::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-glad-Debug-8db9b2753cb0947d62ff.json",
+					"name" : "glad",
+					"projectIndex" : 0
+				}
+			]
+		},
+		{
+			"abstractTargets" : 
+			[
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasMathTypes::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasMathTypes-Release-e8911ea98ae7ab80c3b2.json",
+					"name" : "AtlasMathTypes",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "Git::Git::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-Git__Git-Release-22ebb3872d3451e12a5e.json",
+					"name" : "Git::Git",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GL::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GL-Release-81c94e839977c27b1e0f.json",
+					"name" : "OpenGL::GL",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GLU::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GLU-Release-20eb514ca31c7882d692.json",
+					"name" : "OpenGL::GLU",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-collector-Release-ba6cb97561b1c6e0a773.json",
+					"name" : "SDL3-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_Headers::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_Headers-Release-66c0a4bd4934b4cbd814.json",
+					"name" : "SDL3_Headers",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_test-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_test-collector-Release-97b89e8a45835860f876.json",
+					"name" : "SDL3_test-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-Release-ab7f62e88612977b6a7e.json",
+					"name" : "glm",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm-header-only::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-header-only-Release-2a97e86bf776b06eafa5.json",
+					"name" : "glm-header-only",
+					"projectIndex" : 2
+				}
+			],
+			"directories" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						2,
+						3
+					],
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						2,
+						4,
+						5,
+						6
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Release-ecdac1510f1689a08e9f.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"build" : "_dependencies/SDL",
+					"jsonFile" : "directory-_dependencies.SDL-Release-363f0a725f8b28dcb0bb.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "_dependencies/SDL",
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"build" : "_dependencies/glm",
+					"childIndexes" : 
+					[
+						3
+					],
+					"jsonFile" : "directory-_dependencies.glm-Release-393dbb674545d4465ebd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm",
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"build" : "_dependencies/glm/glm",
+					"jsonFile" : "directory-_dependencies.glm.glm-Release-123e49b8633207f283dd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm/glm"
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						0
+					],
+					"build" : "Engine",
+					"jsonFile" : "directory-Engine-Release-ada311b6ef8c12375156.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Engine",
+					"targetIndexes" : 
+					[
+						4
+					]
+				},
+				{
+					"build" : "Renderer",
+					"jsonFile" : "directory-Renderer-Release-26b69c1041a2a22dd9f5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Renderer",
+					"targetIndexes" : 
+					[
+						6
+					]
+				},
+				{
+					"build" : "Physics",
+					"jsonFile" : "directory-Physics-Release-ccf3029b0b37c028bea1.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Physics",
+					"targetIndexes" : 
+					[
+						5
+					]
+				}
+			],
+			"name" : "Release",
+			"projects" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						0,
+						2,
+						3
+					],
+					"childIndexes" : 
+					[
+						1,
+						2
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						4,
+						5,
+						6
+					],
+					"name" : "AtlasEngine",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						4,
+						5,
+						6,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "SDL3",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"directoryIndexes" : 
+					[
+						2,
+						3
+					],
+					"name" : "glm",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-Release-9c1eb9baf3a802c4651d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-ALL_BUILD-Release-48554b214d1b692a185d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@dc59abcf98be2fa87259",
+					"jsonFile" : "target-ALL_BUILD-Release-e6616d3663332d3bffb2.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "AtlasEngine::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-AtlasEngine-Release-8cd612fb52666e9e5e8f.json",
+					"name" : "AtlasEngine",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasEngineRuntime::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasEngineRuntime-Release-1e91e62166566f828691.json",
+					"name" : "AtlasEngineRuntime",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "AtlasPhysics::@b19fc5f2f17e865e287b",
+					"jsonFile" : "target-AtlasPhysics-Release-f56e0f9ea6853662fec0.json",
+					"name" : "AtlasPhysics",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 5,
+					"id" : "AtlasRenderer::@a8a25587d7e365c2040d",
+					"jsonFile" : "target-AtlasRenderer-Release-11d7d1993a3078f257eb.json",
+					"name" : "AtlasRenderer",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-static::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-static-Release-8166337c2eb99a3068f9.json",
+					"name" : "SDL3-static",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-Release-22791043d44cdabe1cb8.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "glad::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-glad-Release-2731fc4608641dd780dd.json",
+					"name" : "glad",
+					"projectIndex" : 0
+				}
+			]
+		},
+		{
+			"abstractTargets" : 
+			[
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasMathTypes::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasMathTypes-MinSizeRel-e8911ea98ae7ab80c3b2.json",
+					"name" : "AtlasMathTypes",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "Git::Git::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-Git__Git-MinSizeRel-22ebb3872d3451e12a5e.json",
+					"name" : "Git::Git",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GL::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GL-MinSizeRel-81c94e839977c27b1e0f.json",
+					"name" : "OpenGL::GL",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GLU::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GLU-MinSizeRel-20eb514ca31c7882d692.json",
+					"name" : "OpenGL::GLU",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-collector-MinSizeRel-ba6cb97561b1c6e0a773.json",
+					"name" : "SDL3-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_Headers::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_Headers-MinSizeRel-66c0a4bd4934b4cbd814.json",
+					"name" : "SDL3_Headers",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_test-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_test-collector-MinSizeRel-97b89e8a45835860f876.json",
+					"name" : "SDL3_test-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-MinSizeRel-ab7f62e88612977b6a7e.json",
+					"name" : "glm",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm-header-only::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-header-only-MinSizeRel-2a97e86bf776b06eafa5.json",
+					"name" : "glm-header-only",
+					"projectIndex" : 2
+				}
+			],
+			"directories" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						2,
+						3
+					],
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						2,
+						4,
+						5,
+						6
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-MinSizeRel-07d736a6489e7b653c94.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"build" : "_dependencies/SDL",
+					"jsonFile" : "directory-_dependencies.SDL-MinSizeRel-363f0a725f8b28dcb0bb.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "_dependencies/SDL",
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"build" : "_dependencies/glm",
+					"childIndexes" : 
+					[
+						3
+					],
+					"jsonFile" : "directory-_dependencies.glm-MinSizeRel-393dbb674545d4465ebd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm",
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"build" : "_dependencies/glm/glm",
+					"jsonFile" : "directory-_dependencies.glm.glm-MinSizeRel-123e49b8633207f283dd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm/glm"
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						0
+					],
+					"build" : "Engine",
+					"jsonFile" : "directory-Engine-MinSizeRel-ada311b6ef8c12375156.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Engine",
+					"targetIndexes" : 
+					[
+						4
+					]
+				},
+				{
+					"build" : "Renderer",
+					"jsonFile" : "directory-Renderer-MinSizeRel-26b69c1041a2a22dd9f5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Renderer",
+					"targetIndexes" : 
+					[
+						6
+					]
+				},
+				{
+					"build" : "Physics",
+					"jsonFile" : "directory-Physics-MinSizeRel-ccf3029b0b37c028bea1.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Physics",
+					"targetIndexes" : 
+					[
+						5
+					]
+				}
+			],
+			"name" : "MinSizeRel",
+			"projects" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						0,
+						2,
+						3
+					],
+					"childIndexes" : 
+					[
+						1,
+						2
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						4,
+						5,
+						6
+					],
+					"name" : "AtlasEngine",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						4,
+						5,
+						6,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "SDL3",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"directoryIndexes" : 
+					[
+						2,
+						3
+					],
+					"name" : "glm",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-9c1eb9baf3a802c4651d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-48554b214d1b692a185d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@dc59abcf98be2fa87259",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-e6616d3663332d3bffb2.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "AtlasEngine::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-AtlasEngine-MinSizeRel-9966d8b5e4c7ece57640.json",
+					"name" : "AtlasEngine",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasEngineRuntime::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasEngineRuntime-MinSizeRel-ef63985f6c4931f537ea.json",
+					"name" : "AtlasEngineRuntime",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "AtlasPhysics::@b19fc5f2f17e865e287b",
+					"jsonFile" : "target-AtlasPhysics-MinSizeRel-1ca48bc546aeb2f9917a.json",
+					"name" : "AtlasPhysics",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 5,
+					"id" : "AtlasRenderer::@a8a25587d7e365c2040d",
+					"jsonFile" : "target-AtlasRenderer-MinSizeRel-e3ec8c6adf9a20c10032.json",
+					"name" : "AtlasRenderer",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-static::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-static-MinSizeRel-38eafaac3a9ec9e43a7c.json",
+					"name" : "SDL3-static",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-MinSizeRel-22791043d44cdabe1cb8.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "glad::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-glad-MinSizeRel-b0c08055309490def120.json",
+					"name" : "glad",
+					"projectIndex" : 0
+				}
+			]
+		},
+		{
+			"abstractTargets" : 
+			[
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasMathTypes::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasMathTypes-RelWithDebInfo-e8911ea98ae7ab80c3b2.json",
+					"name" : "AtlasMathTypes",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "Git::Git::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-Git__Git-RelWithDebInfo-22ebb3872d3451e12a5e.json",
+					"name" : "Git::Git",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GL::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GL-RelWithDebInfo-81c94e839977c27b1e0f.json",
+					"name" : "OpenGL::GL",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "OpenGL::GLU::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-OpenGL__GLU-RelWithDebInfo-20eb514ca31c7882d692.json",
+					"name" : "OpenGL::GLU",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-collector-RelWithDebInfo-ba6cb97561b1c6e0a773.json",
+					"name" : "SDL3-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_Headers::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_Headers-RelWithDebInfo-66c0a4bd4934b4cbd814.json",
+					"name" : "SDL3_Headers",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3_test-collector::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3_test-collector-RelWithDebInfo-97b89e8a45835860f876.json",
+					"name" : "SDL3_test-collector",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-RelWithDebInfo-ab7f62e88612977b6a7e.json",
+					"name" : "glm",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "glm-header-only::@8e8413ddc89e2b053d12",
+					"jsonFile" : "target-glm-header-only-RelWithDebInfo-2a97e86bf776b06eafa5.json",
+					"name" : "glm-header-only",
+					"projectIndex" : 2
+				}
+			],
+			"directories" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						2,
+						3
+					],
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						2,
+						4,
+						5,
+						6
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-RelWithDebInfo-2e6e15876cb94305a202.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"build" : "_dependencies/SDL",
+					"jsonFile" : "directory-_dependencies.SDL-RelWithDebInfo-363f0a725f8b28dcb0bb.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "_dependencies/SDL",
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"build" : "_dependencies/glm",
+					"childIndexes" : 
+					[
+						3
+					],
+					"jsonFile" : "directory-_dependencies.glm-RelWithDebInfo-393dbb674545d4465ebd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm",
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"build" : "_dependencies/glm/glm",
+					"jsonFile" : "directory-_dependencies.glm.glm-RelWithDebInfo-123e49b8633207f283dd.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "_dependencies/glm/glm"
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						0
+					],
+					"build" : "Engine",
+					"jsonFile" : "directory-Engine-RelWithDebInfo-ada311b6ef8c12375156.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Engine",
+					"targetIndexes" : 
+					[
+						4
+					]
+				},
+				{
+					"build" : "Renderer",
+					"jsonFile" : "directory-Renderer-RelWithDebInfo-26b69c1041a2a22dd9f5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Renderer",
+					"targetIndexes" : 
+					[
+						6
+					]
+				},
+				{
+					"build" : "Physics",
+					"jsonFile" : "directory-Physics-RelWithDebInfo-ccf3029b0b37c028bea1.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "Physics",
+					"targetIndexes" : 
+					[
+						5
+					]
+				}
+			],
+			"name" : "RelWithDebInfo",
+			"projects" : 
+			[
+				{
+					"abstractTargetIndexes" : 
+					[
+						0,
+						2,
+						3
+					],
+					"childIndexes" : 
+					[
+						1,
+						2
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						4,
+						5,
+						6
+					],
+					"name" : "AtlasEngine",
+					"targetIndexes" : 
+					[
+						0,
+						3,
+						4,
+						5,
+						6,
+						8,
+						9
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						1,
+						4,
+						5,
+						6
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "SDL3",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						7
+					]
+				},
+				{
+					"abstractTargetIndexes" : 
+					[
+						7,
+						8
+					],
+					"directoryIndexes" : 
+					[
+						2,
+						3
+					],
+					"name" : "glm",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-9c1eb9baf3a802c4651d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-48554b214d1b692a185d.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@dc59abcf98be2fa87259",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-e6616d3663332d3bffb2.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "AtlasEngine::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-AtlasEngine-RelWithDebInfo-456fec423660dfc1ff7f.json",
+					"name" : "AtlasEngine",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "AtlasEngineRuntime::@8f69bdd092c897d92c1e",
+					"jsonFile" : "target-AtlasEngineRuntime-RelWithDebInfo-1698077530906ee491d2.json",
+					"name" : "AtlasEngineRuntime",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "AtlasPhysics::@b19fc5f2f17e865e287b",
+					"jsonFile" : "target-AtlasPhysics-RelWithDebInfo-a6e57684a4990f7b7a6d.json",
+					"name" : "AtlasPhysics",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 5,
+					"id" : "AtlasRenderer::@a8a25587d7e365c2040d",
+					"jsonFile" : "target-AtlasRenderer-RelWithDebInfo-6287b697a7f1b5f7c173.json",
+					"name" : "AtlasRenderer",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "SDL3-static::@3090dbe7d814942d4f7b",
+					"jsonFile" : "target-SDL3-static-RelWithDebInfo-a6815c81dbd2fe10ac68.json",
+					"name" : "SDL3-static",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-RelWithDebInfo-22791043d44cdabe1cb8.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "glad::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-glad-RelWithDebInfo-d89a44665bd707faee81.json",
+					"name" : "glad",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Users/mottc/Desktop/AtlasEngine/build",
+		"source" : "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 10
+	}
+}

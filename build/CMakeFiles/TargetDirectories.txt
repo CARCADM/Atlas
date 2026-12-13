@@ -1,0 +1,17 @@
+C:/Users/mottc/Desktop/AtlasEngine/build/CMakeFiles/glad.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/CMakeFiles/AtlasEngine.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/CMakeFiles/ZERO_CHECK.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/SDL/CMakeFiles/SDL3-static.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/SDL/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/SDL/CMakeFiles/ALL_BUILD.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/glm/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/glm/CMakeFiles/ALL_BUILD.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/_dependencies/glm/glm/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Engine/CMakeFiles/AtlasEngineRuntime.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Engine/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Renderer/CMakeFiles/AtlasRenderer.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Renderer/CMakeFiles/INSTALL.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Physics/CMakeFiles/AtlasPhysics.dir
+C:/Users/mottc/Desktop/AtlasEngine/build/Physics/CMakeFiles/INSTALL.dir

@@ -1,6 +1,6 @@
 # AtlasEngine
 
-AtlasEngine is a C++17 shared library for windowing, input, rendering and collision queries. Lua is the primary language for authoring scenes. A separate launcher embeds Lua and calls the same public library used by native C++ applications. The portable kit and its combined API guide live in [Development](../Development/api.md).
+AtlasEngine is a C++17 shared library for windowing, input, rendering and collision queries. Lua is the primary language for authoring scenes. A separate launcher embeds Lua and calls the same public library used by native C++ applications. The prebuilt kits have separate guides for [Lua](../LuaDevelopment/api.md) and [C++](../CDevelopment/api.md).
 
 ## Source layout
 
@@ -18,6 +18,12 @@ Each module owns its source and headers. Renderer uses Engine for shared functio
 
 Follow the [architecture contract](architecture.md) for source changes.
 
+## Use the Lua development kit
+
+In [LuaDevelopment](../LuaDevelopment/), run [setup.bat](../LuaDevelopment/setup.bat) to install LuaLS if missing and open the SDK in VS Code. The workspace contains [tasks](../LuaDevelopment/.vscode/tasks.json) for running the sample directly and packaging debug and release games. [AtlasLib.lua](../LuaDevelopment/Definitions/AtlasLib.lua) supplies editor declarations. Keep it outside the game directory and update it alongside the launcher and [Lua API guide](../LuaDevelopment/api.md#lua-api).
+
+The launcher owns the primary window and a list of secondary windows. It polls once per frame, starts on the primary window and presents each drawn target once. Lua sees integer IDs and plain tables. The bindings copy event and collision values. Meshes and secondary windows are released while the primary context still exists.
+
 ## Build the engine and runtime
 
 From this folder, run the all-in-one build with the Visual Studio 18 Community x64 C++ toolchain and its bundled CMake and Ninja.
@@ -28,12 +34,14 @@ From this folder, run the all-in-one build with the Visual Studio 18 Community x
 
 The script runs buildAtlas.bat to build AtlasEngine.dll and install build/atlas-sdk/. It then builds the launcher and Lua compiler and installs build/runtime/ with the DLLs, licenses and runtime checksum manifest. Run buildAtlas.bat on its own when you only need the native SDK.
 
-To refresh a development kit, copy the contents of build/runtime/ to its Runtime/ directory and the contents of build/atlas-sdk/ to its SDK/ directory. Refresh both from the same build. To make a clean development ZIP, include api.md, packager.py, Runtime/, SDK/, project/, buildPlayground.bat and execute.bat under a Development/ archive root. Keep tests, generated builds and local caches outside the ZIP.
+Copy `build/runtime/` to `LuaDevelopment/Runtime/`. Copy `build/atlas-sdk/` to `CDevelopment/SDK/` and refresh the four Visual C++ runtime DLLs in `CDevelopment/Runtime/` from the same build.
 
-Run packaging integration tests from the Development directory with the following command.
+Create `LuaDevelopment.zip` with `api.md`, `packager.py`, `setup.bat`, `.luarc.json`, `.vscode/`, `Definitions/`, `Runtime/` and `project/` under a `LuaDevelopment/` archive root. Create `CDevelopment.zip` with `api.md`, `buildPlayground.bat`, `execute.bat`, `Runtime/`, `SDK/` and `project/` under a `CDevelopment/` archive root. Keep tests, generated builds and caches out of both archives.
+
+Run packaging and binding tests from the LuaDevelopment directory on a Windows desktop. The tests open temporary windows and compare the LuaLS declarations against the live runtime.
 
 ~~~powershell
-python -B -m unittest discover -s tests -p test_packager.py -v
+python -B -m unittest discover -s tests -v
 ~~~
 
 ## Frame and ownership model
@@ -56,7 +64,7 @@ The model matrix applies scale, rotation and translation in that order. A viewer
 
 ### Surface and shader state
 
-`ShaderCompiler` splits a combined file into two stages, preserves line numbers, compiles and links, then checks active engine uniforms against expected types. Registered programs are cached by resolved asset path per compiler. Built-ins use weak references so cached programs can expire with the scene. To add a uniform, update `validateUniforms`, the upload or binding code, and the [shader contract](../Development/api.md#shader-contract) together.
+`ShaderCompiler` splits a combined file into two stages, preserves line numbers, compiles and links, then checks active engine uniforms against expected types. Registered programs are cached by resolved asset path per compiler. Built-ins use weak references so cached programs can expire with the scene. To add a uniform, update `validateUniforms`, the upload or binding code, and the [shader contract](../CDevelopment/api.md#shader-contract) together.
 
 Lit draws can take a `SceneLighting` collection. The renderer packs its directional, point, and spot parameters into uniform arrays for shaders that declare them. The built-in 3D shader sums the lights, while the built-in 2D shader stays unlit. The playground registers all three types and removes or re-adds them with the number keys.
 

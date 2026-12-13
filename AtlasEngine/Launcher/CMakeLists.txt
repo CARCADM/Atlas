@@ -26,7 +26,12 @@ target_include_directories(LuaRuntime PUBLIC "${lua}/src")
 add_executable(luac "${lua}/src/luac.c")
 target_link_libraries(luac PRIVATE LuaRuntime)
 
-add_executable(Launcher source/main.cpp source/bindings.cpp)
+add_executable(Launcher
+    source/main.cpp
+    source/bindings.cpp
+    source/bindingValues.cpp
+    source/engineBindings.cpp
+)
 target_include_directories(Launcher PRIVATE header)
 target_link_libraries(Launcher PRIVATE Atlas::AtlasEngine LuaRuntime)
 target_compile_features(Launcher PRIVATE cxx_std_17)
