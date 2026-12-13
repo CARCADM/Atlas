@@ -164,47 +164,58 @@ TextureFilter filter(const std::string& name)
     throw std::invalid_argument("Expected nearest or linear texture filtering");
 }
 
-TextureSampling sampling(const Options& options)
+TextureSampling sampling(const Options& options, TextureSampling result)
 {
-    const auto all = options.name("wrap", "clamp");
-    TextureSampling result;
-    result.wrapU = wrap(options.name("wrapU", all));
-    result.wrapV = wrap(options.name("wrapV", all));
-    result.wrapW = wrap(options.name("wrapW", all));
-    result.minFilter = filter(options.name("minFilter", "linear"));
-    result.magFilter = filter(options.name("magFilter", "linear"));
-    const auto mipmap = options.name("mipmap", "linear");
-    if (mipmap == "disabled") result.mipmap = MipmapFilter::Disabled;
-    else if (mipmap == "nearest") result.mipmap = MipmapFilter::Nearest;
-    else if (mipmap != "linear") throw std::invalid_argument("Expected mipmap linear, nearest or disabled");
+    if (options.has("wrap"))
+        result.wrapU = result.wrapV = result.wrapW = wrap(options.name("wrap"));
+    if (options.has("wrapU")) result.wrapU = wrap(options.name("wrapU"));
+    if (options.has("wrapV")) result.wrapV = wrap(options.name("wrapV"));
+    if (options.has("wrapW")) result.wrapW = wrap(options.name("wrapW"));
+    if (options.has("minFilter")) result.minFilter = filter(options.name("minFilter"));
+    if (options.has("magFilter")) result.magFilter = filter(options.name("magFilter"));
+    if (options.has("mipmap")) {
+        const auto mipmap = options.name("mipmap");
+        if (mipmap == "disabled") result.mipmap = MipmapFilter::Disabled;
+        else if (mipmap == "nearest") result.mipmap = MipmapFilter::Nearest;
+        else if (mipmap == "linear") result.mipmap = MipmapFilter::Linear;
+        else throw std::invalid_argument("Expected mipmap linear, nearest or disabled");
+    }
     return result;
 }
 
 Texture cubemap(lua_State* lua, int index)
 {
+    if (lua_isboolean(lua, index) && !lua_toboolean(lua, index)) return {};
     const Options faces(lua, index);
     return Texture::loadCubemap({faces.name("positiveX"), faces.name("negativeX"),
                                  faces.name("positiveY"), faces.name("negativeY"),
                                  faces.name("positiveZ"), faces.name("negativeZ")});
 }
 
-void setSurface(Renderer& mesh, Bindings& scene, const Options& options)
+void setSurface(Renderer& mesh, Bindings& scene, const Options& options, Material surface = {})
 {
-    Material surface;
-    const auto shader = options.name("shader");
-    if (!shader.empty()) surface.shader = scene.shaders.registerShader(shader);
-    const auto texture = options.name("texture");
-    if (!texture.empty()) surface.texture2D.image = Texture::load2D(texture);
-    surface.cubemap.image = options.get("cubemap", {}, cubemap);
-    surface.texture2D.sampling = surface.cubemap.sampling = sampling(options);
-    surface.baseColor = options.vec("color", Vector(1)).toGlm();
-    surface.ambientColor = options.vec("ambient", Vector(0.2f)).toGlm();
-    surface.diffuseColor = options.vec("diffuse", Vector(1)).toGlm();
-    surface.specularColor = options.vec("specular", Vector(0.35f)).toGlm();
-    surface.shininess = options.scalar("shininess", 32);
-    surface.opacity = options.scalar("opacity", 1);
-    mesh.resetMaterial();
-    if (!surface.shader.valid()) surface.shader = mesh.material.shader;
+    if (options.has("shader")) {
+        const auto shader = options.name("shader");
+        surface.shader = shader.empty() ? Shader{} : scene.shaders.registerShader(shader);
+    }
+    if (options.has("texture")) {
+        const auto texture = options.name("texture");
+        surface.texture2D.image = texture.empty() ? Texture{} : Texture::load2D(texture);
+    }
+    surface.cubemap.image = options.get("cubemap", surface.cubemap.image, cubemap);
+    surface.texture2D.sampling = sampling(options, surface.texture2D.sampling);
+    surface.cubemap.sampling = sampling(options, surface.cubemap.sampling);
+    if (options.has("color")) surface.baseColor = options.vec("color").toGlm();
+    if (options.has("ambient")) surface.ambientColor = options.vec("ambient").toGlm();
+    if (options.has("diffuse")) surface.diffuseColor = options.vec("diffuse").toGlm();
+    if (options.has("specular")) surface.specularColor = options.vec("specular").toGlm();
+    surface.shininess = options.scalar("shininess", surface.shininess);
+    surface.opacity = options.scalar("opacity", surface.opacity);
+    surface.castShadows = options.flag("castShadows", surface.castShadows);
+    surface.receiveShadows = options.flag("receiveShadows", surface.receiveShadows);
+    if (!surface.shader.valid())
+        surface.shader = mesh.renderType() == RenderType::TwoD ? ShaderCompiler::builtin2D()
+                                                              : ShaderCompiler::builtin3D();
     mesh.material = std::move(surface);
 }
 
@@ -223,11 +234,72 @@ int create(lua_State* lua, Bindings& scene)
     return 1;
 }
 
-Renderer& meshAt(lua_State* lua, Bindings& scene)
+Renderer& meshAt(Bindings& scene, lua_Integer id)
 {
-    const auto found = scene.meshes.find(integer(lua, 1));
+    const auto found = scene.meshes.find(id);
     if (found == scene.meshes.end()) throw std::invalid_argument("Unknown or destroyed mesh");
     return found->second;
+}
+
+Renderer& meshAt(lua_State* lua, Bindings& scene)
+{
+    return meshAt(scene, integer(lua, 1));
+}
+
+int shadowResolution(const Options& options, int fallback)
+{
+    const auto resolution = options.get<lua_Integer>("resolution", fallback, integer);
+    if (resolution <= 0 || resolution > std::numeric_limits<int>::max())
+        throw std::invalid_argument("Shadow resolution must be a positive integer in range");
+    return static_cast<int>(resolution);
+}
+
+int setShadowBounds(lua_State* lua, Bindings& scene)
+{
+    const Options options(lua, 1);
+    const auto minimum = options.vec("minimum", scene.lights.shadowBounds.minimum);
+    const auto maximum = options.vec("maximum", scene.lights.shadowBounds.maximum);
+    if (maximum.x <= minimum.x || maximum.y <= minimum.y || maximum.z <= minimum.z)
+        throw std::invalid_argument("Shadow bounds must have positive extents");
+    const int resolution = shadowResolution(options, scene.lights.shadowResolution);
+    scene.lights.shadowBounds = {minimum, maximum};
+    scene.lights.shadowResolution = resolution;
+    return 0;
+}
+
+std::vector<const Renderer*> shadowCasters(lua_State* lua, Bindings& scene, int index)
+{
+    const auto ids = readArray(lua, index, integer);
+    std::vector<const Renderer*> casters;
+    casters.reserve(ids.size());
+    for (const auto id : ids) casters.push_back(&meshAt(scene, id));
+    return casters;
+}
+
+int prepareShadows(lua_State* lua, Bindings& scene)
+{
+    if (!scene.updating) throw std::logic_error("Prepare shadows in Update");
+    scene.shadowsPrepared = false;
+    scene.shadows.prepare(scene.lights, shadowCasters(lua, scene, 1));
+    scene.shadowsPrepared = true;
+    return 0;
+}
+
+int prepareDirectionalShadow(lua_State* lua, Bindings& scene)
+{
+    if (!scene.updating) throw std::logic_error("Prepare directional shadows in Update");
+    scene.shadowsPrepared = false;
+    const auto light = integer(lua, 1);
+    const Options options(lua, 2);
+    if (!options.has("minimum") || !options.has("maximum"))
+        throw std::invalid_argument("Provide minimum and maximum directional shadow bounds");
+    const int resolution = shadowResolution(options, 1024);
+    const auto casters = shadowCasters(lua, scene, 3);
+    scene.shadows.prepare(scene.lights, static_cast<SceneLighting::LightId>(light),
+                          {options.vec("minimum"), options.vec("maximum")}, casters,
+                          resolution);
+    scene.shadowsPrepared = true;
+    return 0;
 }
 
 int draw(lua_State* lua, Bindings& scene)
@@ -236,15 +308,75 @@ int draw(lua_State* lua, Bindings& scene)
     if (!lua_isnoneornil(lua, 2)) mesh.transform = Options(lua, 2).transform();
     if (!lua_isnoneornil(lua, 3)) mesh.material.baseColor = vectorAt(lua, 3).toGlm();
     if (scene.drawing) {
-        if (mesh.renderType() == RenderType::ThreeD && scene.useSceneLights) mesh.draw(scene.lights);
-        else mesh.draw();
+        if (mesh.renderType() == RenderType::ThreeD && scene.useSceneLights) {
+            if (scene.shadowsPrepared) mesh.draw(scene.lights, scene.shadows);
+            else mesh.draw(scene.lights);
+        } else mesh.draw();
     }
+    return 0;
+}
+
+int registerRenderable(lua_State* lua, Bindings& scene)
+{
+    lua_pushboolean(lua, Renderer::RegisterRenderable(meshAt(lua, scene)));
+    return 1;
+}
+
+int removeRenderable(lua_State* lua, Bindings& scene)
+{
+    lua_pushboolean(lua, Renderer::RemoveRenderable(meshAt(lua, scene)));
+    return 1;
+}
+
+int purgeDrawBuffer(lua_State*, Bindings&)
+{
+    Renderer::PurgeDrawBuffer();
+    return 0;
+}
+
+int setTransform(lua_State* lua, Bindings& scene)
+{
+    meshAt(lua, scene).transform = Options(lua, 2).transform();
     return 0;
 }
 
 int material(lua_State* lua, Bindings& scene)
 {
     setSurface(meshAt(lua, scene), scene, Options(lua, 2));
+    return 0;
+}
+
+int setColor(lua_State* lua, Bindings& scene)
+{
+    auto& mesh = meshAt(lua, scene);
+    const auto color = vectorAt(lua, 2).toGlm();
+    if (color.r < 0 || color.g < 0 || color.b < 0)
+        throw std::invalid_argument("Base color components must be nonnegative");
+    mesh.material.baseColor = color;
+    return 0;
+}
+
+int updateMaterial(lua_State* lua, Bindings& scene)
+{
+    auto& mesh = meshAt(lua, scene);
+    setSurface(mesh, scene, Options(lua, 2), mesh.material);
+    return 0;
+}
+
+int updateTransform(lua_State* lua, Bindings& scene)
+{
+    auto& mesh = meshAt(lua, scene);
+    mesh.transform = Options(lua, 2).transform(mesh.transform);
+    return 0;
+}
+
+int setSampling(lua_State* lua, Bindings& scene)
+{
+    auto& surface = meshAt(lua, scene).material;
+    const auto slot = text(lua, 2);
+    if (slot != "texture" && slot != "cubemap") throw std::invalid_argument("Expected texture or cubemap");
+    auto& binding = slot == "texture" ? surface.texture2D : surface.cubemap;
+    binding.sampling = sampling(Options(lua, 3), binding.sampling);
     return 0;
 }
 
@@ -297,19 +429,30 @@ int camera(lua_State* lua, Bindings& scene)
     return 0;
 }
 
-Light readLight(const Options& options)
+Light readLight(const Options& options, Light light = {}, bool partial = false)
 {
-    Light light;
-    const auto type = options.name("type");
-    if (type == "spot") light.type = LightType::Spot;
-    else if (type == "point") light.type = LightType::Point;
-    else if (type != "directional") throw std::invalid_argument("Expected directional, point or spot");
-    light.transform = options.transform();
-    light.color = options.vec("color", Vector(1)).toGlm();
-    light.intensity = options.scalar("intensity", 1);
-    light.range = options.scalar("range", 10);
-    light.innerAngleDegrees = options.scalar("inner", 20);
-    light.outerAngleDegrees = options.scalar("outer", 30);
+    if (!partial || options.has("type")) {
+        const auto type = options.name("type");
+        if (type == "spot") light.type = LightType::Spot;
+        else if (type == "point") light.type = LightType::Point;
+        else if (type == "directional") light.type = LightType::Directional;
+        else throw std::invalid_argument("Expected directional, point or spot");
+    }
+    light.transform = options.transform(light.transform);
+    if (options.has("color")) light.color = options.vec("color").toGlm();
+    light.intensity = options.scalar("intensity", light.intensity);
+    light.range = options.scalar("range", light.range);
+    light.innerAngleDegrees = options.scalar("inner", light.innerAngleDegrees);
+    light.outerAngleDegrees = options.scalar("outer", light.outerAngleDegrees);
+    light.castShadows = options.flag("castShadows", light.castShadows);
+    light.receiveShadows = options.flag("receiveShadows", light.receiveShadows);
+    light.shadowStrength = options.scalar("shadowStrength", light.shadowStrength);
+    light.shadowBias = options.scalar("shadowBias", light.shadowBias);
+    const auto radius = options.get<lua_Integer>("shadowFilterRadius", light.shadowFilterRadius, integer);
+    if (radius < 0 || radius > 2 || light.shadowStrength < 0 || light.shadowStrength > 1 ||
+        light.shadowBias < 0 || light.shadowBias > 1)
+        throw std::invalid_argument("Shadow strength and bias must be in [0,1] and filter radius in [0,2]");
+    light.shadowFilterRadius = static_cast<int>(radius);
     return light;
 }
 
@@ -319,11 +462,31 @@ int updateLight(lua_State* lua, Bindings& scene)
     return 0;
 }
 
+int editLight(lua_State* lua, Bindings& scene)
+{
+    auto& light = scene.lights.light(integer(lua, 1));
+    light = readLight(Options(lua, 2), light, true);
+    return 0;
+}
+
+int setLighting(lua_State* lua, Bindings& scene)
+{
+    auto& mesh = meshAt(lua, scene);
+    const Options options(lua, 2);
+    auto lighting = mesh.lighting;
+    if (options.has("direction")) lighting.direction = options.vec("direction").toGlm();
+    if (options.has("color")) lighting.color = options.vec("color").toGlm();
+    if (options.has("ambient")) lighting.ambientColor = options.vec("ambient").toGlm();
+    mesh.lighting = lighting;
+    return 0;
+}
+
 int addLight(lua_State* lua, Bindings& scene)
 {
     const Light light = readLight({lua, 1});
     lua_pushinteger(lua, scene.lights.addLight(light));
     scene.useSceneLights = true;
+    Renderer::setDrawBufferScene(&scene.lights);
     return 1;
 }
 
@@ -337,6 +500,7 @@ int ambient(lua_State* lua, Bindings& scene)
 {
     scene.lights.ambientColor = vectorAt(lua, 1).toGlm();
     scene.useSceneLights = true;
+    Renderer::setDrawBufferScene(&scene.lights);
     return 0;
 }
 
@@ -426,11 +590,19 @@ void Bindings::install(lua_State* lua)
     installEngine(lua);
     const luaL_Reg renderer[] = {
         {"create", invoke<create>}, {"destroy", invoke<destroy>}, {"draw", invoke<draw>},
+        {"RegisterRenderable", invoke<registerRenderable>}, {"RemoveRenderable", invoke<removeRenderable>},
+        {"PurgeDrawBuffer", invoke<purgeDrawBuffer>}, {"setTransform", invoke<setTransform>},
         {"material", invoke<material>}, {"camera", invoke<::camera>}, {"addLight", invoke<addLight>},
         {"removeLight", invoke<removeLight>}, {"ambient", invoke<ambient>},
         {"background", invoke<::background>}, {"culling", invoke<culling>}, {"rotate", invoke<rotate>},
         {"updateLight", invoke<updateLight>}, {"uvRegion", invoke<uvRegion>},
-        {"textureSize", invoke<textureSize>}, {nullptr, nullptr}
+        {"textureSize", invoke<textureSize>}, {"setColor", invoke<setColor>},
+        {"prepareShadows", invoke<prepareShadows>},
+        {"prepareDirectionalShadow", invoke<prepareDirectionalShadow>},
+        {"setShadowBounds", invoke<setShadowBounds>},
+        {"updateMaterial", invoke<updateMaterial>}, {"updateTransform", invoke<updateTransform>},
+        {"setSampling", invoke<setSampling>}, {"editLight", invoke<editLight>},
+        {"setLighting", invoke<setLighting>}, {nullptr, nullptr}
     };
     const luaL_Reg physics[] = {
         {"overlaps", invoke<overlaps>}, {"contact", invoke<contact>},

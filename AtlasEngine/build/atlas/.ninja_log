@@ -1,5 +1,5 @@
 # ninja log v7
-31	73	8188189467064418	C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/CMakeFiles/cmake.verify_globs	2600fd5783275e58
+39	78	8188938431039314	C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/CMakeFiles/cmake.verify_globs	2600fd5783275e58
 101	282	8188189467764381	CMakeFiles/glad.dir/_dependencies/glad/src/gl.c.obj	2817c72918be7fe0
 96	338	8188189467704386	_dependencies/SDL/CMakeFiles/SDL3-static.dir/cmake_pch.c.obj	5fed4e9692dbb119
 282	424	8188189469574393	glad.lib	21346718aea5e3fc
@@ -47,7 +47,7 @@
 888	1176	8188189475624402	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/events/SDL_pen.c.obj	b4cb0da9140d5608
 991	1191	8188189476654401	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/haptic/SDL_haptic.c.obj	be0137fbe5ef85e0
 1030	1201	8188189477044400	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/io/generic/SDL_asyncio_generic.c.obj	f813ae7542105fa1
-153	1273	8188189468284404	Renderer/CMakeFiles/AtlasRenderer.dir/source/light.cpp.obj	1cce7a32a56c42b7
+118	617	8188938431823309	Renderer/CMakeFiles/AtlasRenderer.dir/source/light.cpp.obj	1cce7a32a56c42b7
 1143	1284	8188189478184394	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/locale/SDL_locale.c.obj	fb32c653eb5c9aca
 1132	1294	8188189478074399	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/controller_type.c.obj	96204408fbb5d448
 1165	1305	8188189478404410	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/main/SDL_runapp.c.obj	487db98bbf763a64
@@ -62,7 +62,7 @@
 1295	1425	8188189479694404	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/SDL_yuv_sw.c.obj	37b70a5a2c678ff5
 1391	1703	8188189480654395	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/gpu/SDL_pipeline_gpu.c.obj	e83fbfbf894c840e
 140	1760	8188189468144419	Renderer/CMakeFiles/AtlasRenderer.dir/source/assets.cpp.obj	1ab451c859a4396f
-114	1778	8188189467894385	Engine/CMakeFiles/AtlasEngineRuntime.dir/source/event.cpp.obj	f9b1b17d3d382ee2
+112	977	8188895384377095	Engine/CMakeFiles/AtlasEngineRuntime.dir/source/event.cpp.obj	f9b1b17d3d382ee2
 108	1801	8188189467824389	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/dynapi/SDL_dynapi.c.obj	d69ec63c2d6ddadb
 1053	1815	8188189477284388	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/SDL_joystick.c.obj	a5483006d9192f4d
 879	1827	8188189475544403	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/events/SDL_mouse.c.obj	5c73ef258d493e1e
@@ -79,8 +79,8 @@
 1327	1969	8188189480024400	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/direct3d11/SDL_render_d3d11.c.obj	11aba007025ff5d5
 1828	1979	8188189485024400	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/psp/SDL_render_psp.c.obj	8b84f7f5ec26d8a7
 1273	1988	8188189479484401	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/SDL_render.c.obj	908fd434f5767e39
-133	2003	8188189468084392	Engine/CMakeFiles/AtlasEngineRuntime.dir/source/window.cpp.obj	d745bcb31284e93b
-167	2014	8188189468414399	Renderer/CMakeFiles/AtlasRenderer.dir/source/texture.cpp.obj	d4076a52e2d7613c
+119	905	8188895384447086	Engine/CMakeFiles/AtlasEngineRuntime.dir/source/window.cpp.obj	d745bcb31284e93b
+115	1327	8188925602893060	Renderer/CMakeFiles/AtlasRenderer.dir/source/texture.cpp.obj	d4076a52e2d7613c
 1930	2023	8188189486044400	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/vitagxm/SDL_render_vita_gxm.c.obj	d1f444c4e7039639
 1944	2031	8188189486184407	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/render/vitagxm/SDL_render_vita_gxm_memory.c.obj	2fc185735a1fbd17
 174	2042	8188189468494391	Physics/CMakeFiles/AtlasPhysics.dir/source/Collisions.cpp.obj	8370309351790372
@@ -230,7 +230,7 @@
 4177	4515	8188189508514391	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/hidapi/SDL_hidapi_lg4ff.c.obj	fdcf9139de8c5705
 3448	4525	8188189501234392	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/video/windows/SDL_windowsgameinput.cpp.obj	52efdf094aaad014
 3932	4533	8188189506074395	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/locale/windows/SDL_syslocale.c.obj	728c5319596110ea
-160	4544	8188189468344407	Renderer/CMakeFiles/AtlasRenderer.dir/source/renderer.cpp.obj	d09174eba10dc14e
+125	1891	8188938431893306	Renderer/CMakeFiles/AtlasRenderer.dir/source/renderer.cpp.obj	d09174eba10dc14e
 3828	4553	8188189505024397	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/thread/windows/SDL_systhread.c.obj	d0b44db91e32fd63
 4293	4560	8188189509674395	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/hidapi/SDL_hidapi_shield.c.obj	2592297f038f8eef
 3955	4568	8188189506304403	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/filesystem/windows/SDL_sysfsops.c.obj	e361d2573f317096
@@ -282,5 +282,10 @@
 4560	5472	8188189512354392	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/windows/SDL_rawinputjoystick.c.obj	d85df3cb41c39150
 4568	5482	8188189512434407	_dependencies/SDL/CMakeFiles/SDL3-static.dir/src/joystick/windows/SDL_windows_gaming_input.c.obj	ab93580eed5e52f
 5483	5618	8188189521574394	_dependencies/SDL/SDL3-static.lib	355fd79f10b17bd5
-5619	5950	8188189524754389	AtlasEngine.dll	ded5a0ba3d06f6ab
-5619	5950	8188189524754389	AtlasEngine.lib	ded5a0ba3d06f6ab
+1892	2127	8188938451610381	AtlasEngine.dll	ded5a0ba3d06f6ab
+1892	2127	8188938451610381	AtlasEngine.lib	ded5a0ba3d06f6ab
+34	73	8188949374527923	C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/CMakeFiles/cmake.verify_globs	2600fd5783275e58
+116	592	8188949375343062	Renderer/CMakeFiles/AtlasRenderer.dir/source/light.cpp.obj	1cce7a32a56c42b7
+123	1858	8188949375413081	Renderer/CMakeFiles/AtlasRenderer.dir/source/renderer.cpp.obj	d09174eba10dc14e
+1858	2089	8188949394751839	AtlasEngine.dll	ded5a0ba3d06f6ab
+1858	2089	8188949394751839	AtlasEngine.lib	ded5a0ba3d06f6ab

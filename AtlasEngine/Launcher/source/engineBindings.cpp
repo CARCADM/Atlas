@@ -401,6 +401,7 @@ void Bindings::select(Window& target)
 
 void Bindings::beginFrame()
 {
+    shadowsPrepared = false;
     selected = window;
     secondary.remove_if([](const Window& extra) { return !extra.isOpen(); });
     updating = true;

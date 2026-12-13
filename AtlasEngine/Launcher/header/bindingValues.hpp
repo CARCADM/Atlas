@@ -41,7 +41,7 @@ public:
     }
     bool flag(const char* key, bool fallback) const { return get(key, fallback, boolean); }
 
-    Transform transform() const;
+    Transform transform(Transform previous = {}) const;
 
 private:
     lua_State* lua_;

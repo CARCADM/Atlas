@@ -19,6 +19,8 @@ struct Bindings {
     glm::vec4 background{0.55f, 0.72f, 0.88f, 1.0f};
     Viewer camera;
     SceneLighting lights;
+    SceneShadows shadows;
+    bool shadowsPrepared = false;
     ShaderCompiler shaders;
     std::unordered_map<lua_Integer, Renderer> meshes;
     lua_Integer nextMesh = 1;

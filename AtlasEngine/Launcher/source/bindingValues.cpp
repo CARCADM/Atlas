@@ -93,13 +93,15 @@ bool Options::has(const char* key) const
     return present;
 }
 
-Transform Options::transform() const
+Transform Options::transform(Transform previous) const
 {
     if (has("rotation") && has("quaternion"))
         throw std::invalid_argument("Choose either Euler rotation or quaternion");
-    const auto rotation = has("quaternion") ? Math::normalize(get("quaternion", {}, quaternionAt))
-                                            : Math::fromEulerDegrees(vec("rotation"));
-    return {vec("position"), rotation, vec("scale", Vector(1))};
+    if (has("quaternion")) previous.rotation = Math::normalize(get("quaternion", {}, quaternionAt));
+    if (has("rotation")) previous.rotation = Math::fromEulerDegrees(vec("rotation"));
+    previous.position = vec("position", previous.position);
+    previous.scale = vec("scale", previous.scale);
+    return previous;
 }
 
 Window& current(Bindings& scene)

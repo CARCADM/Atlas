@@ -75,7 +75,7 @@ public:
     // Select, set viewport, clear color/depth; false if closed/hidden/minimized.
     /** @brief Select, update viewport, and clear color/depth. Return false for closed, hidden, minimized, or zero-size targets. */
     ATLAS_API bool beginFrame(const glm::vec4& clearColor = {0.55f, 0.72f, 0.88f, 1.0f});
-    /** @brief Select this window and swap its buffers. Closed windows throw logic_error. */
+    /** @brief Select this window, draw registered meshes if drawable, then swap. Closed windows throw logic_error. */
     ATLAS_API void present();
     /** @brief Return whether the window is logically open; hidden windows still count as open. */
     bool isOpen() const noexcept { return open_; }
@@ -90,6 +90,7 @@ public:
 private:
     friend class EventBus;
     static bool processEvents();
+    bool canDraw() const;
     struct State;
     std::unique_ptr<State> state_;
     bool open_ = true;

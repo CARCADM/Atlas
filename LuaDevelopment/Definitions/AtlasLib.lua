@@ -178,16 +178,20 @@
 
 ---@alias AtlasWrap "clamp"|"repeat"|"mirror"
 ---@alias AtlasFilter "linear"|"nearest"
----@class AtlasMaterial
+---@class AtlasMaterial : AtlasSampling
 ---@field color? AtlasVector3 Base RGB color.
 ---@field ambient? AtlasVector3
 ---@field diffuse? AtlasVector3
 ---@field specular? AtlasVector3
 ---@field shininess? number At least 1.
 ---@field opacity? number From 0 to 1.
+---@field castShadows? boolean Allow an opaque 3D mesh to cast shadows. Defaults to true.
+---@field receiveShadows? boolean Apply scene shadows to a 3D mesh. Defaults to true.
 ---@field shader? string Shader path relative to assets/.
 ---@field texture? string 2D image path relative to assets/.
----@field cubemap? AtlasCubemap Six equally sized square images under assets/.
+---@field cubemap? AtlasCubemap|false Six square images under assets/. False clears this slot.
+
+---@class AtlasSampling
 ---@field wrap? AtlasWrap Default for all axes.
 ---@field wrapU? AtlasWrap
 ---@field wrapV? AtlasWrap
@@ -211,13 +215,26 @@
 ---@field texCoords? AtlasVector2[] One per vertex.
 ---@field renderType? "2D"|"3D" Custom mesh shading, default 3D.
 
----@class AtlasLight : AtlasTransform
----@field type "directional"|"point"|"spot"
+---@class AtlasLightChanges : AtlasTransform
+---@field type? "directional"|"point"|"spot"
 ---@field color? AtlasVector3
 ---@field intensity? number
 ---@field range? number Positive distance for point and spot lights.
 ---@field inner? number Inner cone half-angle in degrees.
 ---@field outer? number Outer cone half-angle in degrees.
+---@field castShadows? boolean Allow shadow casters to block this light. Defaults to true.
+---@field receiveShadows? boolean Apply occlusion to this light on receiving surfaces. Defaults to true.
+---@field shadowStrength? number Amount of direct light removed, 0 to 1. Defaults to 1.
+---@field shadowBias? number Normalized depth offset, 0 to 1. Defaults to 0.00005.
+---@field shadowFilterRadius? integer Filter radius in texels, 0 to 2. Defaults to 1.
+
+---@class AtlasLight : AtlasLightChanges
+---@field type "directional"|"point"|"spot"
+
+---@class AtlasFallbackLighting
+---@field direction? AtlasVector3 World-space direction in which the light travels.
+---@field color? AtlasVector3
+---@field ambient? AtlasVector3
 
 Renderer = {}
 
@@ -233,6 +250,24 @@ function Renderer.create(kind, options) end
 ---@param color? AtlasVector3
 function Renderer.draw(id, transform, color) end
 
+---Draw this mesh automatically whenever a drawable window presents. Returns false for a duplicate.
+---@param id AtlasMeshId
+---@return boolean
+function Renderer.RegisterRenderable(id) end
+
+---Stop drawing the mesh automatically. Returns true if it was registered.
+---@param id AtlasMeshId
+---@return boolean
+function Renderer.RemoveRenderable(id) end
+
+---Remove all registrations without destroying the meshes.
+function Renderer.PurgeDrawBuffer() end
+
+---Replace the mesh's transform without drawing it.
+---@param id AtlasMeshId
+---@param transform AtlasTransform
+function Renderer.setTransform(id, transform) end
+
 ---Release an owned mesh. Returns false if the ID no longer exists.
 ---@param id AtlasMeshId
 ---@return boolean
@@ -242,6 +277,61 @@ function Renderer.destroy(id) end
 ---@param id AtlasMeshId
 ---@param options AtlasMaterial
 function Renderer.material(id, options) end
+
+---Change only RGB base color and keep all other material fields.
+---@param id AtlasMeshId
+---@param color AtlasVector3
+function Renderer.setColor(id, color) end
+
+---Change only supplied fields. Empty shader or texture paths reset those slots. Use false to clear a cubemap.
+---@param id AtlasMeshId
+---@param changes AtlasMaterial
+function Renderer.updateMaterial(id, changes) end
+
+---Change only supplied position, rotation or scale.
+---@param id AtlasMeshId
+---@param changes AtlasTransform
+function Renderer.updateTransform(id, changes) end
+
+---Change sampling for one slot without reloading its image.
+---@param id AtlasMeshId
+---@param slot "texture"|"cubemap"
+---@param changes AtlasSampling
+function Renderer.setSampling(id, slot, changes) end
+
+---Change only supplied fields on an existing scene light.
+---@param id AtlasLightId
+---@param changes AtlasLightChanges
+function Renderer.editLight(id, changes) end
+
+---In Update, prepare shadows for all enabled lights before immediate draws. Registered meshes do this automatically.
+---@param casters AtlasMeshId[]
+function Renderer.prepareShadows(casters) end
+
+---@class AtlasDirectionalShadowOptions
+---@field minimum AtlasVector3 Minimum world-space corner covering casters and receivers.
+---@field maximum AtlasVector3 Maximum world-space corner covering casters and receivers.
+---@field resolution? integer Square depth map side in pixels. Defaults to 1024.
+
+---In Update, prepare one directional light's shadows after updating caster transforms and before drawing receivers.
+---@param light AtlasLightId
+---@param options AtlasDirectionalShadowOptions
+---@param casters AtlasMeshId[]
+function Renderer.prepareDirectionalShadow(light, options, casters) end
+
+---@class AtlasShadowBounds
+---@field minimum? AtlasVector3 Minimum world-space corner. Defaults to {-10,-5,-10}.
+---@field maximum? AtlasVector3 Maximum world-space corner. Defaults to {10,10,10}.
+---@field resolution? integer Square map size. Defaults to 1024.
+
+---Change the automatic DrawBuffer shadow settings. Omitted fields retain their current values.
+---@param options AtlasShadowBounds
+function Renderer.setShadowBounds(options) end
+
+---Change per-mesh fallback lighting.
+---@param id AtlasMeshId
+---@param changes AtlasFallbackLighting
+function Renderer.setLighting(id, changes) end
 
 ---Set normalized bottom-left UV offset and size without reloading the texture.
 ---@param id AtlasMeshId

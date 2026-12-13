@@ -2,6 +2,7 @@
 
 #include "event.hpp"
 #include "util.hpp"
+#include "windowpresentation.hpp"
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <glad/gl.h>
@@ -17,6 +18,7 @@ namespace {
 struct Runtime {
     SDL_GLContext context = nullptr;
     std::vector<Window*> windows;
+    void (*beforeSwap)() = nullptr;
 };
 Runtime& runtime() { static Runtime state; return state; }
 
@@ -178,12 +180,17 @@ glm::ivec2 Window::pixelSize() const
 
 std::uint32_t Window::id() const noexcept { return SDL_GetWindowID(state_->handle); }
 
-bool Window::beginFrame(const glm::vec4& clearColor)
+bool Window::canDraw() const
 {
     if (!open_ || (SDL_GetWindowFlags(state_->handle) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)))
         return false;
     const auto size = pixelSize();
-    if (size.x <= 0 || size.y <= 0) return false;
+    return size.x > 0 && size.y > 0;
+}
+
+bool Window::beginFrame(const glm::vec4& clearColor)
+{
+    if (!canDraw()) return false;
     select();
     clearFrame(clearColor);
     return true;
@@ -192,7 +199,13 @@ bool Window::beginFrame(const glm::vec4& clearColor)
 void Window::present()
 {
     select();
+    if (auto draw = runtime().beforeSwap; draw && canDraw()) draw();
     require(SDL_GL_SwapWindow(state_->handle), "Presenting window");
+}
+
+void windowPresentation::setBeforeSwap(void (*draw)()) noexcept
+{
+    runtime().beforeSwap = draw;
 }
 
 void Window::close()

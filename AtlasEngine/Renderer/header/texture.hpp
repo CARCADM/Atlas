@@ -39,6 +39,7 @@ public:
     ATLAS_API int mipLevels() const noexcept;
 private:
     friend class Renderer;
+    friend class DirectionalShadowMap;
     struct State;
     explicit Texture(std::shared_ptr<State> state);
     bool isCubemap() const noexcept;

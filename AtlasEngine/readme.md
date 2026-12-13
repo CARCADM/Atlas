@@ -54,6 +54,12 @@ python -B -m unittest discover -s tests -v
 
 ## Following a draw
 
+The DrawBuffer prepares one depth texture array per active scene. Directional lights use orthographic projections fitted to the scene bounds. Spotlights use their outer cone and range. Point lights and spotlights with half angles of 85° or more use six overlapping perspective views. Each participating light shades only its own direct contribution. The built-in shader projects receiver derivatives onto the selected face to compensate for slope during depth filtering.
+
+Both light shadow flags gate participation. Materials independently control casting and receiving. A change to one projection refreshes its layers. Caster changes or array resizing invalidate all layers. Camera movement and filter changes reuse existing depth. Both playgrounds register the falling cube and textured floor. Press **Space** to repeat the drop and **1**, **2**, or **3** to toggle each light. See the [C++ shadow API](../CDevelopment/api.md#scene-shadows) and [Lua shadow API](../LuaDevelopment/api.md#scene-shadows).
+
+Renderer owns a static draw buffer of borrowed meshes. A private Engine callback draws them at the end of a drawable window's frame, before the buffer swap. Both the native application and the Lua launcher use this same path through `Window::present()`.
+
 ### Geometry and visibility
 
 The mesh constructor validates triangle indices and uploads interleaved position, normal and UV data at attribute locations 0, 1 and 2. Missing normals come from accumulated triangle cross products. Missing UVs come from the XY bounds for 2D or the two widest axes for 3D. Primitive factories supply UVs directly and duplicate vertices across hard edges and UV seams.

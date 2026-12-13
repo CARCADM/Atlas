@@ -65,6 +65,23 @@ Create the window first and keep it alive until the meshes, textures, shaders an
 
 The Playground CMake project defines `PLAYGROUND_ASSET_DIR` as its source directory’s `assets/` folder. In another application, pass your own asset directory to `Assets::setRoot()`. The default is `assets/` beneath the working directory. `Assets::resolve()` accepts either slash and rejects absolute paths and paths that escape the root.
 
+### Draw buffer
+
+Register a mesh once to draw it just before each drawable window swaps. Call `beginFrame()` to clear the window and `present()` when ready. Buffered meshes draw in registration order after any immediate draws. Set an active `SceneLighting` to use scene lights and [automatic shadows](#scene-shadows) for buffered 3D meshes. Without a scene they use per-mesh fallback lighting.
+
+```cpp
+auto mesh = Renderer::rectangle();
+Renderer::RegisterRenderable(mesh);
+
+// Inside the frame loop, the window draws the registered mesh when it presents.
+if (window.beginFrame()) window.present();
+
+Renderer::RemoveRenderable(mesh);
+Renderer::PurgeDrawBuffer();
+```
+
+Duplicate registration returns `false`. Removal returns whether the mesh was registered. Purge drops every registration and leaves the meshes alive. Destruction and moves unregister the affected meshes, so register the destination again after a move. Keep mesh and window operations on the main thread. Immediate draws remain useful for per-window control.
+
 ### Meshes
 
 Each factory creates a distinct, movable `Renderer`. Dimensions must be finite and positive. All four primitives include normals and UVs.
@@ -242,6 +259,59 @@ All lights have a finite, nonnegative RGB color and intensity. Scale is ignored.
 
 The scene owns a copy of each added light. Keep the returned ID for later edits and removal. Adding or removing lights can invalidate references from `light(id)`. A scene holds up to `SceneLighting::maxLights` (16). Adding another light at capacity throws `std::length_error`. Use `box.draw(lights, viewProjection, cameraPosition)` to supply the camera explicitly.
 
+### Scene shadows
+
+The DrawBuffer prepares shadows for all participating directional, point and spot lights, up to the scene limit of 16 lights. A shadow dims only that light's direct diffuse and specular contribution. Ambient illumination and other lights remain independent.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Light `castShadows` | `true` | Allow geometry to block this light. |
+| Light `receiveShadows` | `true` | Apply occlusion to the light's contribution on receiving surfaces. |
+| Material `castShadows` | `true` | Include this opaque 3D mesh in the caster set. |
+| Material `receiveShadows` | `true` | Shade this 3D surface using participating lights' shadows. |
+| Light `shadowStrength` | `1` | Fraction of direct light removed in full shadow, from 0 to 1. |
+| Light `shadowBias` | `0.00005` | Normalized depth offset from 0 to 1. Increase slightly to reduce self-shadow speckles. Excess bias separates shadows from objects. |
+| Light `shadowFilterRadius` | `1` | Use 0 for a hard edge, 1 for 3×3 filtering or 2 for 5×5 filtering. |
+
+Both light flags must be enabled. A caster needs its material's `castShadows`, and a receiver needs its material's `receiveShadows`. These can be different objects. A mesh needs both flags to shadow itself. Transparent meshes and 2D shapes never cast. A light with either flag disabled or zero shadow strength still illuminates the scene.
+
+In this example the floor receives shadows from the cube. The scene owns a copy of each light. Edit that copy by ID after adding it.
+
+```cpp
+SceneLighting scene;
+scene.shadowBounds = {{-7, -0.3f, -8}, {7, 3.5f, 8}};
+scene.shadowResolution = 1024;
+scene.addLight(Light{LightType::Directional});
+Light lamp{LightType::Point};
+lamp.transform.position = {2, 3, 1};
+const auto lampId = scene.addLight(lamp);
+scene.light(lampId).shadowStrength = 0.8f;
+scene.light(lampId).shadowFilterRadius = 2;
+floor.material.castShadows = false;
+Renderer::setDrawBufferScene(&scene);
+Renderer::RegisterRenderable(floor);
+Renderer::RegisterRenderable(cube);
+```
+
+The DrawBuffer borrows the scene until it is destroyed or replaced. Pass `nullptr` to restore fallback lighting.
+
+Directional bounds default to `{-10, -5, -10}` through `{10, 10, 10}` in world units. Local lights use their own position and range, with a near plane at 0.1% of range. A spotlight also uses its rotation and outer half angle. Resolution defaults to 1024 × 1024 per view. Point lights and spotlights with an outer half angle of at least 85° use six views each. Other lights use one. Lower resolution or disable shadows on fill lights to reduce GPU memory use.
+
+Each scene caches its depth layers across frames and windows. Moving a light refreshes its affected views. Moving a caster, changing the caster set, resizing the maps or changing the layer count can refresh all views. Moving only the camera or a receiver, changing light color, adjusting a positive strength, or editing bias or filtering reuses cached depth.
+
+For immediate draws, keep a `SceneShadows` instance across frames and destroy it before the last window. Supply the caster list after updating transforms and before drawing with the same scene.
+
+```cpp
+SceneShadows shadows;
+
+// Inside a successful beginFrame(), after updating transforms
+shadows.prepare(scene, {&cube});
+floor.draw(scene, shadows);
+cube.draw(scene, shadows);
+```
+
+The existing `DirectionalShadowMap` name and `prepare(scene, sunId, bounds, casters, resolution)` overload remain available for selecting a single directional light. DrawBuffer registrations and immediate caster lists are independent. Rebuild native applications against the matching SDK headers and DLL after the change to the `Light` structure.
+
 ### Shaders
 
 ```cpp
@@ -279,6 +349,10 @@ Declare only the inputs you use. Match the attribute locations and the exact uni
 | `vec4[16]` | `sceneLightSpotCosines`. Cosines of the inner and outer half angles in X and Y. |
 
 Custom shaders opt into scene lighting by declaring and using these uniforms. Iterate over indices below `sceneLightCount`. A count of zero or less means there are no scene array entries to read. The legacy `lightDirection`, `lightColor`, and `lightAmbientColor` still carry the mesh's fallback values.
+
+For multi-light receivers, declare `sampler2DArray shadowMaps` (unit 3), `mat4 shadowMatrices[16]` and `vec4 shadowSettings[16]`. The settings store a signed layer number, strength, bias and radius. Zero in X disables shadows. A positive X selects layer `int(x) - 1` and a world-to-clip matrix. A negative X selects six consecutive layers starting at `int(-x) - 1` in +X, −X, +Y, −Y, +Z, −Z order. Rotate the light-relative position into the dominant cube face before applying its projection matrix. Divide clip XYZ by W and remap to [0, 1] before comparing depth. The built-in 3D shader handles all of this automatically.
+
+For the first participating directional light, older custom receivers can also declare `int shadowLightIndex`, `mat4 shadowViewProjection`, and `sampler2D directionalShadowMap`. An index of −1 disables lookup. Otherwise, the index selects the occluded scene light. Transform the world position by the orthographic shadow view-projection matrix, remap clip coordinates from [−1, 1] to [0, 1], and compare the remapped Z with the map's stored depth. Coordinates outside that volume are lit. The shadow sampler uses texture unit 2.
 
 In the vertex stage use `viewProjection * model * vec4(position, 1.0)` for clip position. Pass `uvOffset + texCoord * uvScale` to the fragment stage. A custom shader must actually sample the image, for example with `hasTexture2D ? texture(surfaceTexture, surfaceUV) : vec4(1.0)`. Declare the material as a uniform struct named `material` as in the example.
 

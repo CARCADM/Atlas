@@ -44,7 +44,7 @@ install(TARGETS AtlasEngine EXPORT AtlasEngineTargets
     ARCHIVE DESTINATION lib
 )
 install(DIRECTORY include/ Engine/header/ Renderer/header/ Physics/header/
-    DESTINATION include FILES_MATCHING PATTERN "*.hpp"
+    DESTINATION include FILES_MATCHING PATTERN "*.hpp" PATTERN "windowpresentation.hpp" EXCLUDE
 )
 install(DIRECTORY _dependencies/glm/glm DESTINATION include
     FILES_MATCHING PATTERN "*.hpp" PATTERN "*.inl" PATTERN "*.h"

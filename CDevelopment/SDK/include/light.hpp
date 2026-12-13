@@ -25,6 +25,22 @@ struct Light {
     /** @brief Spot half angles in degrees. Use 0 <= inner < outer <= 90. */
     float innerAngleDegrees = 20.0f;
     float outerAngleDegrees = 30.0f;
+    /** @brief Allow opaque casters to block this light. Both light flags must be enabled for shadows. */
+    bool castShadows = true;
+    /** @brief Allow receivers to attenuate this light's direct contribution. Ambient lighting is unaffected. */
+    bool receiveShadows = true;
+    /** @brief Fraction of direct light removed in full shadow, in [0,1]. */
+    float shadowStrength = 1.0f;
+    /** @brief Depth comparison offset in normalized shadow depth units, in [0,1]. */
+    float shadowBias = 0.00005f;
+    /** @brief Filter radius in texels. 0 uses one depth comparison, 1 uses 3x3 and 2 uses 5x5. */
+    int shadowFilterRadius = 1;
+};
+
+/** @brief World-space box covering shadow casters and receivers. Use finite bounds with positive extents. */
+struct DirectionalShadowBounds {
+    Vector minimum{-10.0f, -5.0f, -10.0f};
+    Vector maximum{10.0f, 10.0f, 10.0f};
 };
 
 /** @brief Own the lights for one scene. Pass the same collection to each draw that shares its lighting. */
@@ -33,8 +49,20 @@ public:
     using LightId = std::uint64_t;
     static constexpr std::size_t maxLights = 16;
 
+    ATLAS_API SceneLighting();
+    /** @brief Release any DrawBuffer shadow map and detach this scene from automatic draws. */
+    ATLAS_API ~SceneLighting();
+    SceneLighting(const SceneLighting&) = default;
+    SceneLighting& operator=(const SceneLighting&) = default;
+    SceneLighting(SceneLighting&&) noexcept = default;
+    SceneLighting& operator=(SceneLighting&&) noexcept = default;
+
     /** @brief Finite, nonnegative ambient RGB shared by the scene. */
     glm::vec3 ambientColor{0.2f};
+    /** @brief World-space coverage shared by directional lights. */
+    DirectionalShadowBounds shadowBounds;
+    /** @brief Positive square map size in pixels per light face, within GPU limits. */
+    int shadowResolution = 1024;
 
     /** @brief Add a copy of the light. Returns a scene-local ID. Throws std::length_error at capacity. */
     ATLAS_API LightId addLight(const Light& light);
@@ -48,6 +76,7 @@ public:
 
 private:
     friend class Renderer;
+    friend class DirectionalShadowMap;
     struct Entry {
         LightId id;
         Light light;

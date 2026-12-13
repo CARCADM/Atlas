@@ -9,6 +9,7 @@
 #include <iostream>
 #include <optional>
 #include <thread>
+#include <vector>
 
 // Mouse look and movement are playground behavior, independent of the renderer.
 struct FlyCamera {
@@ -144,7 +145,7 @@ void runScene()
     rectangle.material.texture2D.image = textTexture;
 
     constexpr float cubeSize = 0.85f;
-    const Vector dropPosition{-1.85f, 1.7f, 0.3f};
+    const Vector dropPosition{-1.85f, 2.4f, 0.3f};
     PhysicsObject fallingCube(Collision{Collisions::AABB{Vector(-cubeSize / 2), Vector(cubeSize / 2)}},
                               1.0f, 0.65f);
     fallingCube.transform.position = dropPosition;
@@ -169,6 +170,7 @@ void runScene()
     point.color = {0.32f, 0.62f, 1.0f};
     point.intensity = 1.8f;
     point.range = 4.0f;
+    point.shadowStrength = 0.8f;
 
     Light spot{LightType::Spot};
     spot.transform.position = {-1.85f, 2.5f, 2.4f};
@@ -178,12 +180,19 @@ void runScene()
     spot.range = 5.0f;
     spot.innerAngleDegrees = 14.0f;
     spot.outerAngleDegrees = 26.0f;
+    spot.shadowFilterRadius = 2;
 
     const std::array demoLights{sun, point, spot};
     constexpr std::array lightKeys{KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3};
     std::array<std::optional<SceneLighting::LightId>, demoLights.size()> lightIds;
     for (std::size_t i = 0; i < demoLights.size(); ++i)
         lightIds[i] = sceneLights.addLight(demoLights[i]);
+    sceneLights.shadowBounds = {{-7, -0.3f, -8}, {7, 3.5f, 8}};
+    Renderer::setDrawBufferScene(&sceneLights);
+    floorMesh.material.castShadows = false;
+    prism.material.castShadows = false;
+    for (const Renderer* mesh : {&floorMesh, &cubeMesh, &prism, &wallMesh})
+        Renderer::RegisterRenderable(*mesh);
 
     bool flipped = false;
     bool useCustomMaterial = true;
@@ -244,10 +253,6 @@ void runScene()
                 Viewport::aspectRatio(size.x, size.y), 0.1f, 100.0f);
             triangle.draw();
             rectangle.draw();
-            floorMesh.draw(sceneLights);
-            cubeMesh.draw(sceneLights);
-            prism.draw(sceneLights);
-            wallMesh.draw(sceneLights);
             mainWindow.present();
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

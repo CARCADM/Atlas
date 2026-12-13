@@ -6,6 +6,7 @@
 #include "transform.hpp"
 #include "texture.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 #include <memory>
 #include <string>
@@ -65,6 +66,7 @@ private:
     explicit Shader(std::shared_ptr<State> state) : state_(std::move(state)) {}
     friend class ShaderCompiler;
     friend class Renderer;
+    friend class DirectionalShadowMap;
 };
 
 /** @brief Load .atlas shaders relative to the asset root. Requires a current Window context. */
@@ -77,6 +79,7 @@ public:
     /** @brief Shared built-in 3D shader with directional, point and spot lighting. */
     static ATLAS_API Shader builtin3D();
 private:
+    friend class DirectionalShadowMap;
     static Shader compile(const std::string& vertex, const std::string& fragment, const std::string& label);
     std::unordered_map<std::string, Shader> shaders_;
 };
@@ -101,6 +104,10 @@ struct Material {
     TextureBinding texture2D;
     /** @brief Optional cubemap, sampled by local direction in the built-in shaders. */
     TextureBinding cubemap;
+    /** @brief Allow this opaque 3D mesh to contribute depth to scene shadows. */
+    bool castShadows = true;
+    /** @brief Apply scene shadows when drawing this 3D mesh with a compatible shader. */
+    bool receiveShadows = true;
 };
 
 /** @brief Renderable UV transform. Select a sprite region with offset and scale in normalized coordinates. */
@@ -119,6 +126,40 @@ struct Lighting {
     glm::vec3 ambientColor{1.0f};
 };
 
+class Renderer;
+
+/** @brief Cached depth layers for a scene, also exposed as SceneShadows. Construct without a context, but prepare and destroy
+ *  GPU resources with a current Window context. Main-thread only. */
+class DirectionalShadowMap {
+public:
+    ATLAS_API DirectionalShadowMap();
+    ATLAS_API ~DirectionalShadowMap();
+    DirectionalShadowMap(const DirectionalShadowMap&) = delete;
+    DirectionalShadowMap& operator=(const DirectionalShadowMap&) = delete;
+
+    /** @brief Prepare all enabled lights using scene settings. Borrows the supplied meshes during this call.
+     *  Call after changes and before immediate draws with the same live scene. DrawBuffer does this automatically. */
+    ATLAS_API void prepare(const SceneLighting& scene, const std::vector<const Renderer*>& casters);
+
+    /** @brief Prepare only the specified directional light, reusing depth when inputs are unchanged.
+     *  Borrows casters only during the call. Draw with the same live scene collection.
+     *  Call before drawing receivers, after edits to the lights, bounds or casters.
+     *  Requested resolution must be positive and within the GPU texture limit. */
+    ATLAS_API void prepare(const SceneLighting& scene, SceneLighting::LightId light,
+                           const DirectionalShadowBounds& bounds,
+                           const std::vector<const Renderer*>& casters, int resolution = 1024);
+
+private:
+    friend class Renderer;
+    struct State;
+    std::unique_ptr<State> state_;
+    void prepareLights(const SceneLighting& scene, const std::vector<const Renderer*>& casters,
+                       const DirectionalShadowBounds& bounds, int resolution, SceneLighting::LightId selected);
+};
+
+/** @brief Shared shadow preparation for directional, point and spot lights. */
+using SceneShadows = DirectionalShadowMap;
+
 /** @brief Own an indexed triangle mesh and its material. Requires a current OpenGL 3.3 context; destroy before the last Window. */
 class Renderer {
 public:
@@ -134,15 +175,15 @@ public:
              const glm::vec3* normals = nullptr,
              RenderType type = RenderType::ThreeD,
              const Vector2* texCoords = nullptr);
-    /** @brief Release owned GPU buffers, vertex array, and material shaders; the context must remain current. */
+    /** @brief Unregister and release owned GPU resources; the context must remain current. */
     ATLAS_API ~Renderer();
     /** @brief Disabled to preserve unique ownership and stable instance identity. */
     Renderer(const Renderer&) = delete;
     /** @brief Disabled to preserve unique ownership and stable instance identity. */
     Renderer& operator=(const Renderer&) = delete;
-    /** @brief Transfer GPU ownership from other; the source can no longer be drawn. */
+    /** @brief Transfer GPU ownership from other; unregister the source. */
     ATLAS_API Renderer(Renderer&& other) noexcept;
-    /** @brief Release current GPU resources and transfer ownership from other; requires a current context. */
+    /** @brief Unregister both meshes and transfer GPU ownership; requires a current context. */
     ATLAS_API Renderer& operator=(Renderer&& other) noexcept;
 
     /** @brief Create an XY rectangle with full-image UVs. Its front faces +Z with default winding. */
@@ -155,6 +196,18 @@ public:
     /** @brief Create a unique regular prism along Z. Radius is circumradius; depth is positive; sides must be 3..4096 (default: triangular). */
     static ATLAS_API Renderer prism(float radius = 0.5f, float depth = 1.0f,
                           unsigned int sides = 3);
+
+    /** @brief Borrow a live mesh until removal, move or destruction. Draw it at each drawable Window::present().
+     *  Returns false for a duplicate. Uses the active Viewer and the scene set by setDrawBufferScene().
+     *  Registration is main-thread only and does not transfer ownership. A moved-from mesh throws logic_error. */
+    static ATLAS_API bool RegisterRenderable(const Renderer& renderable);
+    /** @brief Unregister a mesh without destroying it. Returns true if it was registered. Main-thread only. */
+    static ATLAS_API bool RemoveRenderable(const Renderer& renderable) noexcept;
+    /** @brief Clear the global draw buffer without destroying any meshes. Main-thread only. */
+    static ATLAS_API void PurgeDrawBuffer() noexcept;
+    /** @brief Use this scene for buffered 3D draws. Borrows it until replaced or destroyed.
+     *  Uses all enabled scene lights for automatic shadows. Pass nullptr for fallback lighting. Main-thread only. */
+    static ATLAS_API void setDrawBufferScene(const SceneLighting* scene) noexcept;
 
     /** @brief Persistent world transform; edits affect subsequent draws or camera matrix queries. */
     Transform transform;
@@ -182,6 +235,11 @@ public:
     /** @brief Draw with scene lights and an explicit camera. */
     ATLAS_API void draw(const SceneLighting& scene, const glm::mat4& viewProjection,
               const glm::vec3& cameraPosition = {0, 0, 5}) const;
+    /** @brief Draw with scene lighting and prepared scene shadows using the active viewer. */
+    ATLAS_API void draw(const SceneLighting& scene, const DirectionalShadowMap& shadows) const;
+    /** @brief Draw with scene lighting, a prepared shadow map and an explicit camera. */
+    ATLAS_API void draw(const SceneLighting& scene, const DirectionalShadowMap& shadows,
+                        const glm::mat4& viewProjection, const glm::vec3& cameraPosition = {0, 0, 5}) const;
     /** @brief Alias of draw(); uses the active Viewer or identity for this frame. */
     void render() const { draw(); }
     /** @brief Alias of draw(viewProjection); explicit camera matrix bypasses Viewer selection. */
@@ -191,13 +249,19 @@ public:
     }
     /** @brief Alias of draw(scene). */
     void render(const SceneLighting& scene) const { draw(scene); }
+    /** @brief Alias of draw(scene, shadows). */
+    void render(const SceneLighting& scene, const DirectionalShadowMap& shadows) const { draw(scene, shadows); }
 
 private:
+    friend class DirectionalShadowMap;
+    static void drawRegistered();
+    bool castsShadow() const noexcept;
     void drawWithLighting(const SceneLighting* scene, const glm::mat4& viewProjection,
-                          const glm::vec3& cameraPosition) const;
+                          const glm::vec3& cameraPosition, const DirectionalShadowMap* shadows = nullptr) const;
     void uploadSceneLighting(const Shader::State& shader, const SceneLighting* scene) const;
     void release() noexcept;
     unsigned int vao_ = 0, vbo_ = 0, ebo_ = 0;
     RenderType type_ = RenderType::ThreeD;
     int indexCount_ = 0;
+    std::uint64_t geometryId_ = 0;
 };

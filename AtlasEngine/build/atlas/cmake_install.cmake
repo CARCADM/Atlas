@@ -61,7 +61,7 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Engine/header/"
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Renderer/header/"
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Physics/header/"
-    FILES_MATCHING REGEX "/[^/]*\\.hpp$")
+    FILES_MATCHING REGEX "/[^/]*\\.hpp$" REGEX "/windowpresentation\\.hpp$" EXCLUDE)
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
