@@ -3,7 +3,7 @@ project(Playground LANGUAGES CXX)
 
 find_package(AtlasEngine CONFIG REQUIRED)
 
-add_executable(Playground main.cpp)
+add_executable(Playground main.cpp lighting.cpp)
 target_link_libraries(Playground PRIVATE Atlas::AtlasEngine)
 target_compile_definitions(Playground PRIVATE PLAYGROUND_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 set_target_properties(Playground PROPERTIES

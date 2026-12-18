@@ -61,6 +61,10 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/Licenses" TYPE FILE RENAME "Jolt.txt" FILES "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Launcher/../_dependencies/JoltPhysics/LICENSE")
+endif()
+
+if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/Licenses" TYPE FILE RENAME "Lua.txt" FILES "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Launcher/../_dependencies/lua-5.4.8/LICENSE.txt")
 endif()
 

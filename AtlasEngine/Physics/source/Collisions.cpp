@@ -1,4 +1,12 @@
 #include "Collisions.hpp"
+#include "PhysicsBackend.hpp"
+
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/CollisionDispatch.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -499,11 +507,79 @@ bool query(const Box& first, const Box& second, Contact* contact)
     return boxesOverlap(first, second, contact);
 }
 
+JPH::Vec3 toVector(const dvec3& point)
+{
+    if (glm::any(glm::greaterThan(glm::abs(point), dvec3(std::numeric_limits<float>::max()))))
+        throw std::overflow_error("Collider exceeds simulation precision");
+    return {static_cast<float>(point.x), static_cast<float>(point.y), static_cast<float>(point.z)};
+}
+
+PhysicsBackend::ShapePose makePose(const Box& box)
+{
+    const auto half = toVector(box.halfExtents);
+    const auto q = glm::quat_cast(box.axes);
+    const JPH::Quat orientation(static_cast<float>(q.x), static_cast<float>(q.y),
+                                static_cast<float>(q.z), static_cast<float>(q.w));
+    JPH::ShapeRefC shape;
+    if (half.ReduceMin() > 0) shape = new JPH::BoxShape(half, 0.0f);
+    return {shape, toVector(box.center), orientation.Normalized()};
+}
+
+PhysicsBackend::ShapePose makePose(const RoundedSegment& rounded)
+{
+    const auto& segment = rounded.segment;
+    const auto center = toVector((segment.start + segment.end) * 0.5);
+    const auto axis = segment.end - segment.start;
+    const double length = glm::length(axis);
+    if (std::max(length, rounded.radius) > std::numeric_limits<float>::max())
+        throw std::overflow_error("Capsule exceeds simulation precision");
+    const float radius = static_cast<float>(rounded.radius);
+    const float halfHeight = static_cast<float>(length * 0.5);
+    if (radius == 0) return {nullptr, center, JPH::Quat::sIdentity()};
+    if (halfHeight == 0) return {new JPH::SphereShape(radius), center, JPH::Quat::sIdentity()};
+    const auto rotation = JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), toVector(axis / length));
+    return {new JPH::CapsuleShape(halfHeight, radius), center, rotation};
+}
+
+PhysicsBackend::ShapePose shapePose(const Geometry& geometry)
+{
+    return std::visit([](const auto& shape) { return makePose(shape); }, geometry);
+}
+
 bool query(const Geometry& first, const Geometry& second, Contact* contact)
 {
+    PhysicsBackend::initialize();
+    const auto a = shapePose(first);
+    const auto b = shapePose(second);
+    if (a.shape && b.shape) {
+        const auto unit = JPH::Vec3::sReplicate(1.0f);
+        const auto transformA = JPH::Mat44::sRotationTranslation(a.rotation, a.center);
+        const auto transformB = JPH::Mat44::sRotationTranslation(b.rotation, b.center);
+        JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> collector;
+        JPH::CollideShapeSettings settings;
+        JPH::CollisionDispatch::sCollideShapeVsShape(a.shape, b.shape, unit, unit, transformA, transformB,
+                                                     {}, {}, settings, collector);
+        if (collector.HadHit() && collector.mHit.mPenetrationDepth > settings.mCollisionTolerance &&
+            !collector.mHit.mPenetrationAxis.IsNearZero()) {
+            if (contact) {
+                const auto normal = -collector.mHit.mPenetrationAxis.Normalized();
+                contact->normal = {normal.GetX(), normal.GetY(), normal.GetZ()};
+                contact->depth = collector.mHit.mPenetrationDepth;
+            }
+            return true;
+        }
+        if (!a.shape->GetWorldSpaceBounds(transformA, unit).Overlaps(b.shape->GetWorldSpaceBounds(transformB, unit)))
+            return false;
+    }
+    // Preserve Atlas's inclusive touching and zero-volume queries at the solver tolerance boundary.
     return std::visit([&](const auto& a, const auto& b) { return query(a, b, contact); }, first, second);
 }
 }
+}
+
+PhysicsBackend::ShapePose PhysicsBackend::makeShape(const Collision::Shape& shape, const Transform& transform)
+{
+    return Collisions::shapePose(Collisions::worldGeometry(shape, transform));
 }
 
 Collision::Collision(Shape shape) : shape_(shape) {}

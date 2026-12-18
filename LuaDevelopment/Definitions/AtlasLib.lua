@@ -178,12 +178,48 @@
 
 ---@alias AtlasWrap "clamp"|"repeat"|"mirror"
 ---@alias AtlasFilter "linear"|"nearest"
+Shader = {}
+
+---Compile and cache a .atlas file under assets/. Returns its path for material or dispatch calls.
+---@param path string
+---@return string
+function Shader.load(path) end
+
+---@param path string
+---@return boolean
+function Shader.isCompute(path) end
+
+---@param path string
+---@return boolean
+function Shader.hasGeometry(path) end
+
+---Execute a compute shader and return a synchronized copy of the float array at binding 1.
+---@param path string
+---@param values number[]
+---@param groupsX? integer Defaults to 1.
+---@param groupsY? integer Defaults to 1.
+---@param groupsZ? integer Defaults to 1.
+---@return number[]
+function Shader.dispatch(path, values, groupsX, groupsY, groupsZ) end
+
+---@alias AtlasTextureSlot "texture"|"cubemap"|"normalMap"|"metallicMap"|"roughnessMap"|"occlusionMap"|"emissiveMap"
 ---@class AtlasMaterial : AtlasSampling
+---@field metallic? number Metallic fraction, 0 to 1. Defaults to 0.
+---@field roughness? number Perceptual roughness, 0 to 1. Defaults to 0.5.
+---@field ambientOcclusion? number Ambient visibility, 0 to 1. Defaults to 1.
+---@field normalScale? number Nonnegative normal XY multiplier. Defaults to 1.
+---@field emissiveColor? AtlasVector3 Linear emission RGB. Defaults to black.
+---@field emissiveStrength? number Nonnegative emission multiplier. Defaults to 1.
+---@field normalMap? string Tangent-space +Y image.
+---@field metallicMap? string Red channel multiplies metallic.
+---@field roughnessMap? string Red channel multiplies roughness.
+---@field occlusionMap? string Red channel multiplies ambientOcclusion.
+---@field emissiveMap? string sRGB image multiplies emissiveColor.
 ---@field color? AtlasVector3 Base RGB color.
 ---@field ambient? AtlasVector3
 ---@field diffuse? AtlasVector3
----@field specular? AtlasVector3
----@field shininess? number At least 1.
+---@field specular? AtlasVector3 Legacy custom shaders.
+---@field shininess? number Legacy custom shaders. At least 1.
 ---@field opacity? number From 0 to 1.
 ---@field castShadows? boolean Allow an opaque 3D mesh to cast shadows. Defaults to true.
 ---@field receiveShadows? boolean Apply scene shadows to a 3D mesh. Defaults to true.
@@ -295,7 +331,7 @@ function Renderer.updateTransform(id, changes) end
 
 ---Change sampling for one slot without reloading its image.
 ---@param id AtlasMeshId
----@param slot "texture"|"cubemap"
+---@param slot AtlasTextureSlot
 ---@param changes AtlasSampling
 function Renderer.setSampling(id, slot, changes) end
 
@@ -320,6 +356,7 @@ function Renderer.prepareShadows(casters) end
 function Renderer.prepareDirectionalShadow(light, options, casters) end
 
 ---@class AtlasShadowBounds
+---@field layerBudget? integer Maximum shadow faces. Defaults to 96. Zero disables shadows.
 ---@field minimum? AtlasVector3 Minimum world-space corner. Defaults to {-10,-5,-10}.
 ---@field maximum? AtlasVector3 Maximum world-space corner. Defaults to {10,10,10}.
 ---@field resolution? integer Square map size. Defaults to 1024.
@@ -341,7 +378,7 @@ function Renderer.uvRegion(id, offset, scale) end
 
 ---Return width, height and mip level count, or nil for an empty slot.
 ---@param id AtlasMeshId
----@param slot? "texture"|"cubemap"
+---@param slot? AtlasTextureSlot
 ---@return integer? width, integer? height, integer? levels
 function Renderer.textureSize(id, slot) end
 
@@ -367,7 +404,7 @@ function Renderer.culling(enabled) end
 ---@param rgb AtlasVector3
 function Renderer.ambient(rgb) end
 
----Add one of up to 16 scene lights.
+---Add a scene light. The GPU storage limit applies when drawing.
 ---@param options AtlasLight
 ---@return AtlasLightId
 function Renderer.addLight(options) end
@@ -403,7 +440,14 @@ function Core.setGraphicsSettings(settings) end
 ---Restore the engine's initial graphics state.
 function Core.resetGraphicsSettings() end
 
+---@alias AtlasBodyId integer
 ---@class AtlasBody : AtlasTransform
+---@field angularVelocity? AtlasVector3 World radians per second.
+---@field friction? number Nonnegative surface coefficient, default 0.5.
+---@field lockRotationX? boolean Block spin about world X at registration.
+---@field lockRotationY? boolean Block spin about world Y at registration.
+---@field lockRotationZ? boolean Block spin about world Z at registration.
+---@field gravityFactor? number Simulation gravity multiplier. Defaults to 1.
 ---@field shape "sphere"|"aabb"|"obb"|"capsule"
 ---@field mass? number Zero makes a body static.
 ---@field restitution? number From 0 to 1.
@@ -428,7 +472,154 @@ function Core.resetGraphicsSettings() end
 ---@field first AtlasResponse
 ---@field second AtlasResponse
 
+---@alias AtlasObjectId integer
+GameObject = {}
+
+---Create a registered mesh, a simulated body, or both. Body transform fields take precedence.
+---@param kind? "cube"|"prism"|"triangle"|"rectangle"|"mesh"
+---@param mesh? AtlasMeshOptions
+---@param body? AtlasBody
+---@return AtlasObjectId
+function GameObject.create(kind, mesh, body) end
+
+---Unregister and release both components. Returns false for a stale ID.
+---@param id AtlasObjectId
+---@return boolean
+function GameObject.destroy(id) end
+
+---Borrow the mesh ID for Renderer calls until the object is destroyed.
+---@param id AtlasObjectId
+---@return AtlasMeshId?
+function GameObject.renderable(id) end
+
+---Borrow the live simulation ID for Physics calls until removal.
+---@param id AtlasObjectId
+---@return AtlasBodyId?
+function GameObject.bodyId(id) end
+
+---Show or hide the mesh while simulation continues.
+---@param id AtlasObjectId
+---@param visible boolean
+function GameObject.setVisible(id, visible) end
+
+---Read a snapshot with position, quaternion and scale.
+---@param id AtlasObjectId
+---@return AtlasTransform
+function GameObject.getTransform(id) end
+
+---Change selected transform fields on both components.
+---@param id AtlasObjectId
+---@param changes AtlasTransform
+function GameObject.setTransform(id, changes) end
+
+---Attach or replace physics at the current pose. Pass nil to detach.
+---@param id AtlasObjectId
+---@param body AtlasBody?
+function GameObject.setPhysicsObject(id, body) end
+
+---Change the mesh tint.
+---@param id AtlasObjectId
+---@param color AtlasVector3
+function GameObject.setColor(id, color) end
+
+---Patch selected surface properties.
+---@param id AtlasObjectId
+---@param changes AtlasMaterial
+function GameObject.updateMaterial(id, changes) end
+
+---Read a snapshot of the body's current motion.
+---@param id AtlasObjectId
+---@return AtlasVector3 position
+---@return AtlasVector3 velocity
+---@return AtlasQuaternion quaternion
+---@return AtlasVector3 angularVelocity
+function GameObject.bodyMotion(id) end
+
+---Set linear velocity in scene units per second.
+---@param id AtlasObjectId
+---@param velocity AtlasVector3
+function GameObject.setVelocity(id, velocity) end
+
+---Set world spin in radians per second.
+---@param id AtlasObjectId
+---@param spin AtlasVector3
+function GameObject.setAngularVelocity(id, spin) end
+
+---Change contact friction.
+---@param id AtlasObjectId
+---@param friction number
+function GameObject.setFriction(id, friction) end
+
+---Teleport, restore initial orientation and clear spin.
+---@param id AtlasObjectId
+---@param position AtlasVector3
+---@param velocity? AtlasVector3
+function GameObject.resetBody(id, position, velocity) end
+
+---Check solver contact between two GameObjects during the last substep.
+---@param first AtlasObjectId
+---@param second AtlasObjectId
+---@return boolean
+function GameObject.hadContact(first, second) end
+
 Physics = {}
+
+---Replace a simulated body with a full description, preserving its ID and any GameObject link.
+---@param id AtlasBodyId
+---@param body AtlasBody
+function Physics.replaceBody(id, body) end
+
+---Remove every body from this scene and detach GameObjects at their last poses.
+function Physics.clear() end
+
+---Copy a positive-volume body into the scene world.
+---@param body AtlasBody
+---@return AtlasBodyId
+function Physics.addBody(body) end
+
+---Release a body. Returns false for an unknown ID.
+---@param id AtlasBodyId
+---@return boolean
+function Physics.removeBody(id) end
+
+---Read a snapshot of world position and linear velocity.
+---@param id AtlasBodyId
+---@return AtlasVector3 position
+---@return AtlasVector3 velocity
+---@return AtlasQuaternion quaternion
+---@return AtlasVector3 angularVelocity
+function Physics.bodyMotion(id) end
+
+---Set a dynamic body's velocity in scene units per second.
+---@param id AtlasBodyId
+---@param velocity AtlasVector3
+function Physics.setVelocity(id, velocity) end
+
+---Set world spin in radians per second. Locked axes discard their components.
+---@param id AtlasBodyId
+---@param angularVelocity AtlasVector3
+function Physics.setAngularVelocity(id, angularVelocity) end
+
+---Change a static or dynamic surface's nonnegative friction.
+---@param id AtlasBodyId
+---@param friction number
+function Physics.setFriction(id, friction) end
+
+---Teleport, restore initial orientation and clear spin. Omit velocity to reset to rest.
+---@param id AtlasBodyId
+---@param position AtlasVector3
+---@param velocity? AtlasVector3
+function Physics.resetBody(id, position, velocity) end
+
+---Simulate all bodies for 0 to 1 second, using substeps of at most 1/120 second.
+---@param seconds number
+function Physics.step(seconds) end
+
+---Check for solver contact in the last simulation substep.
+---@param first AtlasBodyId
+---@param second AtlasBodyId
+---@return boolean
+function Physics.hadContact(first, second) end
 
 ---Test for overlap or touching without changing either body.
 ---@param a AtlasBody

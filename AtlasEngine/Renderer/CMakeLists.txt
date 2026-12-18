@@ -3,6 +3,8 @@ add_library(AtlasRenderer OBJECT
     source/core.cpp
     source/light.cpp
     source/renderer.cpp
+    source/shader.cpp
+    source/storageBuffer.cpp
     source/texture.cpp
 )
 add_library(Atlas::Renderer ALIAS AtlasRenderer)

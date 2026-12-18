@@ -43,19 +43,26 @@ struct DirectionalShadowBounds {
     Vector maximum{10.0f, 10.0f, 10.0f};
 };
 
-/** @brief Own the lights for one scene. Pass the same collection to each draw that shares its lighting. */
+/** @brief Own the lights for one scene. Share the collection across draws.
+ *  After the first draw, release the scene on the main thread before the last Window. */
 class SceneLighting {
 public:
     using LightId = std::uint64_t;
-    static constexpr std::size_t maxLights = 16;
+    /** @brief Compatibility width of legacy uniform arrays. SSBO lights use the hardware block limit. */
+    static constexpr std::size_t legacyLightCount = 16;
+    [[deprecated("Use size() for the live scene count")]]
+    static constexpr std::size_t maxLights = legacyLightCount;
 
     ATLAS_API SceneLighting();
-    /** @brief Release any DrawBuffer shadow map and detach this scene from automatic draws. */
+    /** @brief Release the scene storage buffer and shadow maps and detach from automatic draws. */
     ATLAS_API ~SceneLighting();
     SceneLighting(const SceneLighting&) = default;
     SceneLighting& operator=(const SceneLighting&) = default;
     SceneLighting(SceneLighting&&) noexcept = default;
     SceneLighting& operator=(SceneLighting&&) noexcept = default;
+
+    /** @brief Select this scene for automatically drawn 3D objects until replaced or destroyed. */
+    ATLAS_API void activate() const noexcept;
 
     /** @brief Finite, nonnegative ambient RGB shared by the scene. */
     glm::vec3 ambientColor{0.2f};
@@ -63,8 +70,10 @@ public:
     DirectionalShadowBounds shadowBounds;
     /** @brief Positive square map size in pixels per light face, within GPU limits. */
     int shadowResolution = 1024;
+    /** @brief Limit shadow faces in registration order. Zero disables shadows. */
+    int shadowLayerBudget = 96;
 
-    /** @brief Add a copy of the light. Returns a scene-local ID. Throws std::length_error at capacity. */
+    /** @brief Add a copy of the light. Returns a scene-local ID. The renderer checks the GPU storage limit on upload. */
     ATLAS_API LightId addLight(const Light& light);
     /** @brief Remove by ID. Returns false if the ID does not exist in this scene. */
     ATLAS_API bool removeLight(LightId id);
@@ -82,6 +91,7 @@ private:
         Light light;
     };
 
+    std::size_t indexOf(LightId id) const;
     std::vector<Entry> lights_;
     LightId nextId_ = 1;
 };

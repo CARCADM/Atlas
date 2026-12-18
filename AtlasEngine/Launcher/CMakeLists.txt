@@ -49,6 +49,7 @@ foreach(dll msvcp140.dll msvcp140_2.dll vcruntime140.dll vcruntime140_1.dll)
     install(FILES "${crt}/${dll}" DESTINATION .)
 endforeach()
 
+install(FILES "${dependencies}/JoltPhysics/LICENSE" DESTINATION Licenses RENAME Jolt.txt)
 install(FILES "${lua}/LICENSE.txt" DESTINATION Licenses RENAME Lua.txt)
 install(FILES "${dependencies}/SDL/LICENSE.txt" DESTINATION Licenses RENAME SDL.txt)
 install(FILES "${dependencies}/glm/copying.txt" DESTINATION Licenses RENAME GLM.txt)

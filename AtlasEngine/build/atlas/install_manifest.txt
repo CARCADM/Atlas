@@ -10,9 +10,12 @@ C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/assets.hp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/core.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/light.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/renderer.hpp
+C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/shader.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/texture.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/Collisions.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/PhysicsObject.hpp
+C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/PhysicsWorld.hpp
+C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/GameObject.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/glm/common.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/glm/detail/compute_common.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/glm/detail/compute_vector_decl.hpp
@@ -445,5 +448,6 @@ C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/glm/vec4.
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/include/glm/vector_relational.hpp
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/share/AtlasEngine/licenses/GLM.txt
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/share/AtlasEngine/licenses/SDL.txt
+C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/share/AtlasEngine/licenses/Jolt.txt
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/lib/cmake/AtlasEngine/AtlasEngineConfig.cmake
 C:\Users\mottc\Desktop\AtlasEngine\AtlasEngine\build\atlas-sdk/lib/cmake/AtlasEngine/AtlasEngineConfig-release.cmake

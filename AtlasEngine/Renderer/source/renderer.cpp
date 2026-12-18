@@ -1,5 +1,6 @@
 #include "renderer.hpp"
-#include "assets.hpp"
+#include "private/shaderState.hpp"
+#include "private/storageBuffer.hpp"
 #include "util.hpp"
 #include "windowpresentation.hpp"
 #include <glad/gl.h>
@@ -11,8 +12,8 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include <filesystem>
-#include <fstream>
+#include <unordered_map>
+#include <cstring>
 #include <algorithm>
 #include <array>
 
@@ -20,7 +21,25 @@ namespace {
 Viewer* activeViewer = nullptr;
 std::uint64_t nextGeometryId = 1;
 
+// Mirrors AtlasLight in the std430 block. Each member starts on a 16-byte boundary.
+struct alignas(16) LightRecord {
+    glm::vec4 positionType;
+    glm::vec4 directionRange;
+    glm::vec4 colorIntensity;
+    glm::vec4 spotCosines;
+    glm::vec4 shadowSettings{0};
+    glm::mat4 shadowMatrix{1};
+};
+static_assert(sizeof(LightRecord) == 144 && offsetof(LightRecord, shadowMatrix) == 80);
+
+struct LightBuffer {
+    StorageBuffer gpu;
+    std::vector<LightRecord> records;
+    std::vector<LightRecord> pending;
+};
+
 struct DrawBuffer {
+    std::unordered_map<const SceneLighting*, LightBuffer> lightBuffers;
     std::vector<const Renderer*> meshes;
     const SceneLighting* scene = nullptr;
     std::unordered_map<const SceneLighting*, SceneShadows> shadowMaps;
@@ -31,253 +50,6 @@ DrawBuffer& drawBuffer()
     static DrawBuffer buffer;
     return buffer;
 }
-
-std::string shaderLog(GLuint object, bool program)
-{
-    GLint length = 0;
-    if (program) glGetProgramiv(object, GL_INFO_LOG_LENGTH, &length);
-    else glGetShaderiv(object, GL_INFO_LOG_LENGTH, &length);
-    std::string log(std::max(length, 1), '\0');
-    if (program) glGetProgramInfoLog(object, length, nullptr, log.data());
-    else glGetShaderInfoLog(object, length, nullptr, log.data());
-    return log;
-}
-GLuint compileStage(GLenum type, const std::string& source, const std::string& label)
-{
-    GLuint shader = glCreateShader(type);
-    if (!shader) throw std::runtime_error(label + ": could not allocate shader stage");
-    const char* data = source.c_str();
-    glShaderSource(shader, 1, &data, nullptr);
-    glCompileShader(shader);
-    GLint ok = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        auto log = shaderLog(shader, false);
-        glDeleteShader(shader);
-        throw std::runtime_error(label +
-                                 (type == GL_VERTEX_SHADER ? " [vertex] compilation failed: "
-                                                           : " [fragment] compilation failed: ") +
-                                 log);
-    }
-    return shader;
-}
-const std::string textureVertexInputs = R"(
-layout(location=2) in vec2 texCoord;
-uniform vec2 uvOffset;
-uniform vec2 uvScale;
-out vec2 surfaceUV;
-out vec3 cubeDirection;
-)";
-const std::string baseVertex = R"(#version 330 core
-layout(location=0) in vec3 position;
-uniform mat4 model;
-uniform mat4 viewProjection;
-)" + textureVertexInputs + R"(
-void main() {
-    surfaceUV = uvOffset + texCoord * uvScale;
-    cubeDirection = position;
-    gl_Position = viewProjection * model * vec4(position,1.0);
-}
-)";
-const std::string litVertex = R"(#version 330 core
-layout(location=0) in vec3 position;
-layout(location=1) in vec3 normal;
-uniform mat4 model;
-uniform mat4 viewProjection;
-uniform mat3 normalMatrix;
-out vec3 worldPosition;
-out vec3 worldNormal;
-)" + textureVertexInputs + R"(
-void main() {
-    surfaceUV = uvOffset + texCoord * uvScale;
-    cubeDirection = position;
-    vec4 world = model * vec4(position,1.0);
-    worldPosition = world.xyz;
-    worldNormal = normalMatrix * normal;
-    gl_Position = viewProjection * world;
-}
-)";
-const std::string materialGLSL = R"(
-struct Material {
-    vec3 baseColor;
-    vec3 ambientColor;
-    vec3 diffuseColor;
-    vec3 specularColor;
-    float shininess;
-    float opacity;
-};
-uniform Material material;
-in vec2 surfaceUV;
-in vec3 cubeDirection;
-uniform sampler2D surfaceTexture;
-uniform samplerCube surfaceCubemap;
-uniform bool hasTexture2D;
-uniform bool hasCubemap;
-vec4 sampleSurface() {
-    vec4 texel = hasTexture2D ? texture(surfaceTexture, surfaceUV) : vec4(1.0);
-    if (hasCubemap) {
-        vec3 direction = dot(cubeDirection,cubeDirection) > 0.0 ? cubeDirection : vec3(0,0,1);
-        texel *= texture(surfaceCubemap, direction);
-    }
-    return texel;
-}
-)";
-const std::string unlitFragment = std::string("#version 330 core\n") + materialGLSL + R"(
-out vec4 fragmentColor;
-void main() { fragmentColor = vec4(material.baseColor, material.opacity) * sampleSurface(); }
-)";
-
-constexpr std::array<const char*, 4> sceneLightArrayNames{
-    "sceneLightPositionType", "sceneLightDirectionRange", "sceneLightColorIntensity", "sceneLightSpotCosines"
-};
-
-const std::string litFragment = std::string("#version 330 core\n") + materialGLSL + R"(
-in vec3 worldPosition;
-in vec3 worldNormal;
-uniform vec3 cameraPosition;
-uniform vec3 lightDirection;
-uniform vec3 lightColor;
-uniform vec3 lightAmbientColor;
-uniform int sceneLightCount;
-uniform vec3 sceneAmbientColor;
-const int maxLights = )" + std::to_string(SceneLighting::maxLights) + R"(;
-uniform vec4 sceneLightPositionType[maxLights];
-uniform vec4 sceneLightDirectionRange[maxLights];
-uniform vec4 sceneLightColorIntensity[maxLights];
-uniform vec4 sceneLightSpotCosines[maxLights];
-uniform sampler2DArray shadowMaps;
-uniform mat4 shadowMatrices[maxLights];
-// Signed one-based layer (negative for six faces), strength, depth bias, filter radius.
-uniform vec4 shadowSettings[maxLights];
-
-out vec4 fragmentColor;
-vec3 safeNormal(vec3 v) { return v / max(length(v), 0.000001); }
-
-// Columns are the face's right, up and backward axes. Match the depth pass's lookAt frames.
-mat3 shadowFace(vec3 offset, inout int layer) {
-    vec3 a = abs(offset);
-    vec3 forward;
-    vec3 up = vec3(0, -1, 0);
-    if (a.x >= a.y && a.x >= a.z) {
-        layer += offset.x > 0.0 ? 0 : 1;
-        forward = vec3(sign(offset.x), 0, 0);
-    } else if (a.y >= a.z) {
-        layer += offset.y > 0.0 ? 2 : 3;
-        forward = vec3(0, sign(offset.y), 0);
-        up = vec3(0, 0, sign(offset.y));
-    } else {
-        layer += offset.z > 0.0 ? 4 : 5;
-        forward = vec3(0, 0, sign(offset.z));
-    }
-    return mat3(cross(forward, up), up, -forward);
-}
-
-float shadowVisibility(int index, vec3 dx, vec3 dy, float incidence) {
-    vec4 settings = shadowSettings[index];
-    if (settings.x == 0.0 || incidence <= 0.0) return 1.0;
-    int layer = int(abs(settings.x)) - 1;
-    vec3 p = worldPosition;
-    if (settings.x < 0.0) {
-        p -= sceneLightPositionType[index].xyz;
-        mat3 face = shadowFace(p, layer);
-        p = p * face;
-        dx = dx * face;
-        dy = dy * face;
-    }
-    mat4 projection = shadowMatrices[index];
-    vec4 clip = projection * vec4(p, 1.0);
-    if (clip.w <= 0.0) return 1.0;
-    vec3 ndc = clip.xyz / clip.w;
-    vec3 lightPosition = ndc * 0.5 + 0.5;
-    if (any(lessThan(lightPosition, vec3(0.0))) || any(greaterThan(lightPosition, vec3(1.0))))
-        return 1.0;
-
-    // Project both derivatives onto this face, even across a cube edge. The common
-    // perspective scale cancels when computing the receiver plane's depth slopes.
-    vec4 qx = projection * vec4(dx, 0.0);
-    vec4 qy = projection * vec4(dy, 0.0);
-    vec3 planeNormal = cross(qx.xyz - ndc * qx.w, qy.xyz - ndc * qy.w);
-    vec2 depthSlope = vec2(0.0);
-    float bias = settings.z;
-    if (abs(planeNormal.z) > length(planeNormal) * 0.0001)
-        depthSlope = -planeNormal.xy / planeNormal.z;
-    else
-        bias *= max(1.0, 30.0 * (1.0 - incidence));
-
-    ivec2 mapSize = textureSize(shadowMaps, 0).xy;
-    ivec2 center = ivec2(floor(lightPosition.xy * vec2(mapSize)));
-    float visible = 0.0;
-    int radius = int(settings.w);
-    for (int y = -radius; y <= radius; ++y) {
-        for (int x = -radius; x <= radius; ++x) {
-            ivec2 tap = center + ivec2(x, y);
-            if (any(lessThan(tap, ivec2(0))) || any(greaterThanEqual(tap, mapSize))) {
-                visible += 1.0;
-                continue;
-            }
-            vec2 uv = (vec2(tap) + 0.5) / vec2(mapSize);
-            float receiverDepth = lightPosition.z + dot(depthSlope, uv - lightPosition.xy);
-            float depth = texelFetch(shadowMaps, ivec3(tap, layer), 0).r;
-            visible += receiverDepth - bias <= depth ? 1.0 : 0.0;
-        }
-    }
-    float width = float(2 * radius + 1);
-    return mix(1.0, visible / (width * width), settings.y);
-}
-
-vec3 directLight(vec3 base, vec3 n, vec3 v, vec3 l, vec3 radiance) {
-    float diffuse = max(dot(n, l), 0.0);
-    if (diffuse <= 0.0) return vec3(0.0);
-    float specular = pow(max(dot(n, safeNormal(l + v)), 0.0), material.shininess);
-    return radiance * (base * material.diffuseColor * diffuse + material.specularColor * specular);
-}
-
-vec3 sceneLight(int index, vec3 base, vec3 n, vec3 v, vec3 dx, vec3 dy) {
-    vec4 positionType = sceneLightPositionType[index];
-    vec4 directionRange = sceneLightDirectionRange[index];
-    vec4 colorIntensity = sceneLightColorIntensity[index];
-    vec3 l = -directionRange.xyz;
-    float attenuation = 1.0;
-
-    if (positionType.w != 0.0) {
-        vec3 toLight = positionType.xyz - worldPosition;
-        float distanceToLight = length(toLight);
-        if (distanceToLight >= directionRange.w || distanceToLight == 0.0) return vec3(0.0);
-        l = toLight / distanceToLight;
-        float falloff = 1.0 - distanceToLight / directionRange.w;
-        attenuation = falloff * falloff;
-
-        if (positionType.w == 2.0) {
-            vec2 cone = sceneLightSpotCosines[index].xy;
-            float alignment = dot(-l, directionRange.xyz);
-            if (alignment <= cone.y) return vec3(0.0);
-            if (cone.x > cone.y)
-                attenuation *= smoothstep(cone.y, cone.x, alignment);
-        }
-    }
-    attenuation *= shadowVisibility(index, dx, dy, dot(n, l));
-    return directLight(base, n, v, l, colorIntensity.rgb * (colorIntensity.w * attenuation));
-}
-
-void main() {
-    vec3 n = safeNormal(worldNormal);
-    if (!gl_FrontFacing) n = -n;
-    vec3 v = safeNormal(cameraPosition - worldPosition);
-    vec4 texel = sampleSurface();
-    vec3 base = texel.rgb * material.baseColor;
-    vec3 ambient = sceneLightCount < 0 ? lightAmbientColor : sceneAmbientColor;
-    vec3 color = base * material.ambientColor * ambient;
-    if (sceneLightCount < 0) {
-        color += directLight(base, n, v, safeNormal(-lightDirection), lightColor);
-    } else {
-        vec3 dx = dFdx(worldPosition);
-        vec3 dy = dFdy(worldPosition);
-        for (int i = 0; i < sceneLightCount; ++i)
-            color += sceneLight(i, base, n, v, dx, dy);
-    }
-    fragmentColor = vec4(color, material.opacity * texel.a);
-}
-)";
 
 struct Vertex { glm::vec3 position; glm::vec3 normal; Vector2 uv; };
 
@@ -323,189 +95,6 @@ struct Mesh {
     }
     Renderer renderer(RenderType type = RenderType::ThreeD) const { return Renderer(points, indices, normals, type, texCoords); }
 };
-}
-
-namespace {
-struct UniformArray {
-    GLint location = -1;
-    GLsizei size = 0;
-};
-}
-
-struct Shader::State {
-    GLuint program = 0;
-    mutable std::unordered_map<std::string, GLint> locations;
-    std::array<UniformArray, sceneLightArrayNames.size()> sceneLightArrays;
-
-    void uploadUniforms(const Renderer& mesh, const glm::mat4& viewProjection,
-                        const glm::vec3& cameraPosition) const;
-
-    ~State()
-    {
-        if (program) glDeleteProgram(program);
-    }
-    GLint location(const std::string& name) const
-    {
-        auto it = locations.find(name);
-        if (it != locations.end()) return it->second;
-        return locations.emplace(name, glGetUniformLocation(program, name.c_str())).first->second;
-    }
-};
-
-namespace {
-// Only check active engine uniforms. Custom shaders can omit fields they don't use.
-void validateUniforms(GLuint program, const std::string& label,
-                      std::array<UniformArray, sceneLightArrayNames.size()>& sceneLightArrays)
-{
-    static const std::unordered_map<std::string, GLenum> expected = {
-        {"model", GL_FLOAT_MAT4}, {"viewProjection", GL_FLOAT_MAT4}, {"normalMatrix", GL_FLOAT_MAT3},
-        {"cameraPosition", GL_FLOAT_VEC3}, {"lightDirection", GL_FLOAT_VEC3},
-        {"lightColor", GL_FLOAT_VEC3}, {"lightAmbientColor", GL_FLOAT_VEC3},
-        {"sceneLightCount", GL_INT}, {"sceneAmbientColor", GL_FLOAT_VEC3},
-        {"material.baseColor", GL_FLOAT_VEC3}, {"material.ambientColor", GL_FLOAT_VEC3},
-        {"material.diffuseColor", GL_FLOAT_VEC3}, {"material.specularColor", GL_FLOAT_VEC3},
-        {"material.shininess", GL_FLOAT}, {"material.opacity", GL_FLOAT},
-        {"uvOffset", GL_FLOAT_VEC2}, {"uvScale", GL_FLOAT_VEC2},
-        {"surfaceTexture", GL_SAMPLER_2D}, {"surfaceCubemap", GL_SAMPLER_CUBE},
-        {"hasTexture2D", GL_BOOL}, {"hasCubemap", GL_BOOL},
-        {"shadowLightIndex", GL_INT}, {"shadowViewProjection", GL_FLOAT_MAT4},
-        {"directionalShadowMap", GL_SAMPLER_2D}, {"shadowMaps", GL_SAMPLER_2D_ARRAY}
-    };
-
-    GLint count = 0, maxLength = 0;
-    glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
-    glGetProgramiv(program, GL_ACTIVE_UNIFORM_MAX_LENGTH, &maxLength);
-    std::string name(std::max(1, maxLength), '\0');
-    for (GLint i = 0; i < count; ++i) {
-        GLsizei length = 0;
-        GLint size = 0;
-        GLenum type = 0;
-        glGetActiveUniform(program, i, maxLength, &length, &size, &type, name.data());
-        const std::string activeName(name.data(), length);
-        const bool isArray = activeName.size() >= 3 && activeName.compare(activeName.size() - 3, 3, "[0]") == 0;
-        const auto key = isArray ? activeName.substr(0, activeName.size() - 3) : activeName;
-        const auto array = std::find(sceneLightArrayNames.begin(), sceneLightArrayNames.end(), key);
-        if (array != sceneLightArrayNames.end()) {
-            if (!isArray || type != GL_FLOAT_VEC4 || size > static_cast<GLint>(SceneLighting::maxLights))
-                throw std::runtime_error(label + ": incompatible scene light array '" + key + "'");
-            sceneLightArrays[array - sceneLightArrayNames.begin()] = {glGetUniformLocation(program, name.data()), size};
-            continue;
-        }
-        if (key == "shadowMatrices" || key == "shadowSettings") {
-            const GLenum expectedType = key == "shadowMatrices" ? GL_FLOAT_MAT4 : GL_FLOAT_VEC4;
-            if (!isArray || type != expectedType || size > static_cast<GLint>(SceneLighting::maxLights))
-                throw std::runtime_error(label + ": incompatible shadow array '" + key + "'");
-            continue;
-        }
-        auto it = expected.find(key);
-        if (it != expected.end() && (type != it->second || size != 1 || isArray))
-            throw std::runtime_error(label + ": incompatible engine uniform '" + key + "'");
-    }
-}
-
-}
-
-Shader ShaderCompiler::compile(const std::string& vertexSource, const std::string& fragmentSource,
-                               const std::string& label)
-{
-    if (!glad_glCreateShader || !glGetString(GL_VERSION))
-        throw std::runtime_error(label + ": create a Window before compiling shaders");
-    auto state = std::make_shared<Shader::State>();
-    GLuint vertex = 0, fragment = 0;
-    try {
-        vertex = compileStage(GL_VERTEX_SHADER, vertexSource, label);
-        fragment = compileStage(GL_FRAGMENT_SHADER, fragmentSource, label);
-        state->program = glCreateProgram();
-        if (!state->program) throw std::runtime_error(label + ": could not allocate program");
-        glAttachShader(state->program, vertex);
-        glAttachShader(state->program, fragment);
-        glLinkProgram(state->program);
-        GLint ok = 0;
-        glGetProgramiv(state->program, GL_LINK_STATUS, &ok);
-        if (!ok) throw std::runtime_error(label + " linking failed: " + shaderLog(state->program, true));
-        validateUniforms(state->program, label, state->sceneLightArrays);
-    } catch (...) {
-        if (vertex) glDeleteShader(vertex);
-        if (fragment) glDeleteShader(fragment);
-        throw;
-    }
-    glDetachShader(state->program, vertex);
-    glDetachShader(state->program, fragment);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-    return Shader(std::move(state));
-}
-
-Shader ShaderCompiler::builtin2D()
-{
-    static std::weak_ptr<Shader::State> cached;
-    if (auto state = cached.lock()) return Shader(state);
-    auto shader = compile(baseVertex, unlitFragment, "Built-in 2D shader");
-    cached = shader.state_;
-    return shader;
-}
-
-Shader ShaderCompiler::builtin3D()
-{
-    static std::weak_ptr<Shader::State> cached;
-    if (auto state = cached.lock()) return Shader(state);
-    auto shader = compile(litVertex, litFragment, "Built-in 3D shader");
-    cached = shader.state_;
-    return shader;
-}
-
-Shader ShaderCompiler::registerShader(const std::string& filename)
-{
-    const auto path = Assets::resolve(filename);
-    if (path.extension() != ".atlas")
-        throw std::invalid_argument("Expected a .atlas shader: " + filename);
-    const auto key = path.u8string();
-    const auto cached = shaders_.find(key);
-    if (cached != shaders_.end()) return cached->second;
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw std::runtime_error("Shader '" + filename + "' could not be opened at " + path.string());
-    std::array<std::string, 2> sources;
-    std::array<bool, 2> seen{false, false}, content{false, false};
-    int section = -1;
-    std::size_t lineNumber = 0;
-    std::string line;
-    while (std::getline(file, line)) {
-        ++lineNumber;
-        if (lineNumber == 1 && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
-        auto start = line.find_first_not_of(" \t\r");
-        auto end = line.find_last_not_of(" \t\r");
-        const std::string trimmed = start == std::string::npos ? "" : line.substr(start, end - start + 1);
-        auto fail = [&](const std::string& reason) {
-            throw std::runtime_error("Shader '" + filename + "', line " + std::to_string(lineNumber) + ": " +
-                                     reason);
-        };
-        if (trimmed.rfind("#stage", 0) == 0) {
-            if (trimmed == "#stage vertex") section = 0;
-            else if (trimmed == "#stage fragment") section = 1;
-            else fail("expected '#stage vertex' or '#stage fragment'");
-            if (seen[section])
-                fail("duplicate " + std::string(section == 0 ? "vertex" : "fragment") + " section");
-            seen[section] = true;
-            sources[section] = std::string(lineNumber, '\n'); // Preserve original source line numbers.
-        }
-        else if (section < 0) {
-            if (!trimmed.empty() && trimmed.rfind("//", 0) != 0)
-                fail("GLSL content must appear inside a stage section");
-        }
-        else {
-            sources[section] += line + '\n';
-            if (!trimmed.empty() && trimmed.rfind("//", 0) != 0) content[section] = true;
-        }
-    }
-    if (file.bad()) throw std::runtime_error("Shader '" + filename + "': file read failed");
-    for (int i = 0; i < 2; ++i) {
-        const std::string stage = i == 0 ? "vertex" : "fragment";
-        if (!seen[i]) throw std::runtime_error("Shader '" + filename + "': missing " + stage + " section");
-        if (!content[i]) throw std::runtime_error("Shader '" + filename + "': empty " + stage + " section");
-    }
-    auto shader = compile(sources[0], sources[1], filename);
-    shaders_.emplace(key, shader);
-    return shader;
 }
 
 void Renderer::resetMaterial()
@@ -619,6 +208,12 @@ SceneLighting::~SceneLighting()
     auto& buffer = drawBuffer();
     if (buffer.scene == this) buffer.scene = nullptr;
     buffer.shadowMaps.erase(this);
+    buffer.lightBuffers.erase(this);
+}
+
+void SceneLighting::activate() const noexcept
+{
+    Renderer::setDrawBufferScene(this);
 }
 
 void Renderer::setDrawBufferScene(const SceneLighting* scene) noexcept
@@ -651,10 +246,18 @@ void Renderer::drawRegistered()
         }
     }
 
+    bool prepared = false;
     for (const Renderer* mesh : buffer.meshes) {
         if (!scene || mesh->type_ == RenderType::TwoD) mesh->draw();
-        else if (shadows && mesh->material.receiveShadows) mesh->draw(*scene, *shadows);
-        else mesh->draw(*scene);
+        else {
+            if (!prepared) {
+                prepareSceneLights(*scene, shadows);
+                prepared = true;
+            }
+            mesh->drawWithLighting(scene, activeViewer ? activeViewer->viewProjectionMatrix() : glm::mat4(1),
+                                   activeViewer ? activeViewer->transform.position.toGlm() : glm::vec3(0, 0, 5),
+                                   shadows, true);
+        }
     }
 }
 
@@ -676,6 +279,7 @@ bool Renderer::RemoveRenderable(const Renderer& renderable) noexcept
     buffer.meshes.erase(entry);
     if (buffer.meshes.empty()) {
         buffer.shadowMaps.clear();
+        buffer.lightBuffers.clear();
         windowPresentation::setBeforeSwap(nullptr);
     }
     return true;
@@ -687,6 +291,7 @@ void Renderer::PurgeDrawBuffer() noexcept
     if (buffer.meshes.empty()) return;
     buffer.meshes.clear();
     buffer.shadowMaps.clear();
+    buffer.lightBuffers.clear();
     windowPresentation::setBeforeSwap(nullptr);
 }
 
@@ -791,6 +396,15 @@ void validateSurface(const Material& material, const Lighting& lighting, const U
         !std::isfinite(material.shininess) || material.shininess < 1 ||
         !std::isfinite(material.opacity) || material.opacity < 0 || material.opacity > 1)
         throw std::invalid_argument("Material colors must be finite/nonnegative, shininess >= 1, opacity in [0,1]");
+
+    if (material.shader.isCompute())
+        throw std::invalid_argument("A material requires a graphics shader, not a compute shader");
+    const auto fraction = [](float value) { return value >= 0 && value <= 1; };
+    if (!fraction(material.metallic) || !fraction(material.roughness) || !fraction(material.ambientOcclusion))
+        throw std::invalid_argument("Metallic, roughness and ambient occlusion must be in [0,1]");
+    if (!validColor(material.emissiveColor) || !std::isfinite(material.emissiveStrength) ||
+        material.emissiveStrength < 0 || !std::isfinite(material.normalScale) || material.normalScale < 0)
+        throw std::invalid_argument("Emission and normal scale must be finite and nonnegative");
 
     const float directionLength = glm::length(lighting.direction);
     if (!validColor(lighting.color) || !validColor(lighting.ambientColor) ||
@@ -1084,13 +698,25 @@ void DirectionalShadowMap::prepareLights(const SceneLighting& scene, const std::
             eligible.push_back({caster->geometryId_, caster->vao_, caster->indexCount_, caster->transform.matrix()});
     }
 
+    if (scene.shadowLayerBudget < 0) throw std::invalid_argument("Shadow layer budget must be nonnegative");
+    GLint layerLimit = 0;
+    if (!eligible.empty() && scene.shadowLayerBudget > 0) {
+        if (!glad_glBindFramebuffer || !glGetString(GL_VERSION))
+            throw std::logic_error("Preparing shadows requires a current Window");
+        glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &layerLimit);
+        layerLimit = std::min(layerLimit, scene.shadowLayerBudget);
+    }
     int layers = 0;
     std::vector<ShadowView> views;
     for (const auto& entry : scene.lights_) {
+        if (layers == layerLimit) break;
         if ((selected && entry.id != selected) || !shadowsEnabled(entry.light)) continue;
         if (resolution <= 0) throw std::invalid_argument("Shadow resolution must be positive");
-        views.push_back(makeShadowView(entry.id, entry.light, layers, bounds, resolution));
-        layers += views.back().sixFaces ? 6 : 1;
+        const auto view = makeShadowView(entry.id, entry.light, layers, bounds, resolution);
+        const int faces = view.sixFaces ? 6 : 1;
+        if (faces > layerLimit - layers) continue;
+        views.push_back(view);
+        layers += faces;
     }
     if (!layers || eligible.empty()) {
         state_.reset();
@@ -1118,13 +744,10 @@ void DirectionalShadowMap::prepareLights(const SceneLighting& scene, const std::
         return;
     }
 
-    if (!glad_glBindFramebuffer || !glGetString(GL_VERSION))
-        throw std::logic_error("Create a Window before preparing shadows");
     if (resize) {
-        GLint textureLimit = 0, layerLimit = 0;
+        GLint textureLimit = 0;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &textureLimit);
-        glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &layerLimit);
-        if (resolution > textureLimit || layers > layerLimit)
+        if (resolution > textureLimit)
             throw std::invalid_argument("Shadow resolution exceeds supported texture dimensions");
 
         auto next = std::make_unique<State>();
@@ -1221,6 +844,13 @@ void Shader::State::uploadUniforms(const Renderer& mesh, const glm::mat4& viewPr
     glUniform1f(location("material.shininess"), mesh.material.shininess);
     glUniform1f(location("material.opacity"), mesh.material.opacity);
 
+    setVector("material.emissiveColor", mesh.material.emissiveColor);
+    glUniform1f(location("material.emissiveStrength"), mesh.material.emissiveStrength);
+    glUniform1f(location("material.normalScale"), mesh.material.normalScale);
+    glUniform1f(location("material.metallic"), mesh.material.metallic);
+    glUniform1f(location("material.roughness"), mesh.material.roughness);
+    glUniform1f(location("material.ambientOcclusion"), mesh.material.ambientOcclusion);
+
     setVector("cameraPosition", cameraPosition);
     setVector("lightDirection", mesh.lighting.direction);
     setVector("lightColor", mesh.lighting.color);
@@ -1250,77 +880,103 @@ void Renderer::draw(const SceneLighting& scene, const DirectionalShadowMap& shad
     drawWithLighting(&scene, viewProjection, cameraPosition, &shadows);
 }
 
+void Renderer::prepareSceneLights(const SceneLighting& scene, const DirectionalShadowMap* shadows)
+{
+    if (!validColor(scene.ambientColor))
+        throw std::invalid_argument("Scene ambient color must be finite and nonnegative");
+    GLint64 maxBytes = 0;
+    glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &maxBytes);
+    if (scene.size() > static_cast<std::size_t>(maxBytes) / sizeof(LightRecord))
+        throw std::length_error("Scene lights exceed the GPU shader storage block size");
+
+    const auto* map = shadows ? shadows->state_.get() : nullptr;
+    std::size_t viewIndex = 0;
+    auto& buffer = drawBuffer().lightBuffers[&scene];
+    auto& records = buffer.pending;
+    records.clear();
+    records.reserve(scene.size());
+    for (const auto& entry : scene.lights_) {
+        const auto& light = entry.light;
+        const bool positional = light.type == LightType::Point || light.type == LightType::Spot;
+        const bool aimed = light.type == LightType::Directional || light.type == LightType::Spot;
+        if (!aimed && !positional)
+            throw std::invalid_argument("Unknown scene light type");
+        if (!validColor(light.color) || !std::isfinite(light.intensity) || light.intensity < 0.0f)
+            throw std::invalid_argument("Light color and intensity must be finite and nonnegative");
+
+        glm::vec3 position(0.0f);
+        float range = 0.0f;
+        if (positional) {
+            position = light.transform.position.toGlm();
+            if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
+                !std::isfinite(light.range) || light.range <= 0.0f)
+                throw std::invalid_argument("Point and spot lights need a finite position and positive range");
+            range = light.range;
+        }
+        const auto direction = aimed ? Math::rotate({0.0f, 0.0f, -1.0f}, light.transform.rotation).toGlm()
+                                     : glm::vec3(0.0f);
+
+        glm::vec4 cone(0.0f);
+        if (light.type == LightType::Spot) {
+            const float inner = light.innerAngleDegrees;
+            const float outer = light.outerAngleDegrees;
+            if (!std::isfinite(inner) || !std::isfinite(outer) || inner < 0.0f || inner >= outer || outer > 90.0f)
+                throw std::invalid_argument("Spot half angles must satisfy 0 <= inner < outer <= 90 degrees");
+            cone = {Math::cos(Math::radians(inner)), Math::cos(Math::radians(outer)), 0.0f, 0.0f};
+        }
+        LightRecord record{glm::vec4(position, static_cast<float>(light.type)), glm::vec4(direction, range),
+                           glm::vec4(light.color, light.intensity), cone};
+        // Views and lights both preserve insertion order. Missing or stale views leave lighting unshadowed.
+        if (map && map->scene == &scene && shadowsEnabled(light)) {
+            while (viewIndex < map->views.size() && map->views[viewIndex].id < entry.id) ++viewIndex;
+            if (viewIndex < map->views.size()) {
+                const auto& view = map->views[viewIndex];
+                if (view.id == entry.id && view.matches(light)) {
+                    const float layer = static_cast<float>(view.firstLayer + 1);
+                    record.shadowSettings = {view.sixFaces ? -layer : layer, light.shadowStrength,
+                                             light.shadowBias, static_cast<float>(light.shadowFilterRadius)};
+                    record.shadowMatrix = view.projection;
+                }
+            }
+        }
+        records.push_back(record);
+    }
+
+    const auto bytes = records.size() * sizeof(LightRecord);
+    if (buffer.gpu.name() && buffer.records.size() == records.size() &&
+        (!bytes || std::memcmp(buffer.records.data(), records.data(), bytes) == 0)) return;
+    // Keep a valid binding even for an empty scene. The shader uses sceneLightCount.
+    const LightRecord empty{glm::vec4(0), glm::vec4(0), glm::vec4(0), glm::vec4(0)};
+    if (records.empty()) buffer.gpu.upload(&empty, sizeof(empty));
+    else buffer.gpu.upload(records.data(), bytes);
+    buffer.records.swap(records);
+}
+
 void Renderer::uploadSceneLighting(const Shader::State& shader, const SceneLighting* scene) const
 {
-    const GLint countLocation = shader.location("sceneLightCount");
-    const GLint ambientLocation = shader.location("sceneAmbientColor");
-    const auto& uniforms = shader.sceneLightArrays;
-    const bool hasArrays = std::any_of(uniforms.begin(), uniforms.end(),
-                                       [](const UniformArray& array) { return array.location >= 0; });
-    if (countLocation < 0 && ambientLocation < 0 && !hasArrays) return;
-
-    if (!scene) {
-        glUniform1i(countLocation, -1);
-        glUniform3fv(ambientLocation, 1, glm::value_ptr(lighting.ambientColor));
-        return;
-    }
-    if (!validColor(scene->ambientColor))
-        throw std::invalid_argument("Scene ambient color must be finite and nonnegative");
-
-    if (hasArrays && scene->size() > 0) {
-        using LightArray = std::array<glm::vec4, SceneLighting::maxLights>;
-        std::array<LightArray, sceneLightArrayNames.size()> packed;
-        auto& [positions, directions, colors, cones] = packed;
-
-        for (std::size_t i = 0; i < scene->size(); ++i) {
-            const auto& light = scene->lights_[i].light;
-            const bool positional = light.type == LightType::Point || light.type == LightType::Spot;
-            const bool aimed = light.type == LightType::Directional || light.type == LightType::Spot;
-            if (!aimed && !positional)
-                throw std::invalid_argument("Unknown scene light type");
-            if (!validColor(light.color) || !std::isfinite(light.intensity) || light.intensity < 0.0f)
-                throw std::invalid_argument("Light color and intensity must be finite and nonnegative");
-
-            glm::vec3 position(0.0f);
-            float range = 0.0f;
-            if (positional) {
-                position = light.transform.position.toGlm();
-                if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
-                    !std::isfinite(light.range) || light.range <= 0.0f)
-                    throw std::invalid_argument("Point and spot lights need a finite position and positive range");
-                range = light.range;
-            }
-            const auto direction = aimed ? Math::rotate({0.0f, 0.0f, -1.0f}, light.transform.rotation).toGlm()
-                                         : glm::vec3(0.0f);
-
-            glm::vec4 cone(0.0f);
-            if (light.type == LightType::Spot) {
-                const float inner = light.innerAngleDegrees;
-                const float outer = light.outerAngleDegrees;
-                if (!std::isfinite(inner) || !std::isfinite(outer) || inner < 0.0f || inner >= outer || outer > 90.0f)
-                    throw std::invalid_argument("Spot half angles must satisfy 0 <= inner < outer <= 90 degrees");
-                cone = {Math::cos(Math::radians(inner)), Math::cos(Math::radians(outer)), 0.0f, 0.0f};
-            }
-            positions[i] = glm::vec4(position, static_cast<float>(light.type));
-            directions[i] = glm::vec4(direction, range);
-            colors[i] = glm::vec4(light.color, light.intensity);
-            cones[i] = cone;
-        }
-
-        for (std::size_t i = 0; i < uniforms.size(); ++i) {
-            const auto& uniform = uniforms[i];
-            if (uniform.location < 0) continue;
-            const auto count = std::min(uniform.size, static_cast<GLsizei>(scene->size()));
-            glUniform4fv(uniform.location, count, glm::value_ptr(packed[i][0]));
+    glUniform3fv(shader.location("sceneAmbientColor"), 1,
+                 glm::value_ptr(scene ? scene->ambientColor : lighting.ambientColor));
+    GLint count = scene ? static_cast<GLint>(scene->size()) : -1;
+    // GLSL 330 assets may still declare bounded light arrays.
+    if (shader.legacyLimit && count > 0) {
+        count = std::min(count, shader.legacyLimit);
+        const auto& records = drawBuffer().lightBuffers.at(scene).records;
+        std::array<glm::vec4, SceneLighting::legacyLightCount> values;
+        constexpr glm::vec4 LightRecord::*fields[] = {&LightRecord::positionType, &LightRecord::directionRange,
+                                                      &LightRecord::colorIntensity, &LightRecord::spotCosines};
+        for (std::size_t i = 0; i < shader.sceneLightArrays.size(); ++i) {
+            const GLint location = shader.sceneLightArrays[i];
+            if (location < 0) continue;
+            for (int j = 0; j < count; ++j) values[j] = records[j].*fields[i];
+            glUniform4fv(location, count, glm::value_ptr(values.front()));
         }
     }
-
-    glUniform1i(countLocation, static_cast<GLint>(scene->size()));
-    glUniform3fv(ambientLocation, 1, glm::value_ptr(scene->ambientColor));
+    glUniform1i(shader.location("sceneLightCount"), count);
 }
 
 void Renderer::drawWithLighting(const SceneLighting* scene, const glm::mat4& viewProjection,
-                                const glm::vec3& cameraPosition, const DirectionalShadowMap* shadows) const
+                                const glm::vec3& cameraPosition, const DirectionalShadowMap* shadows,
+                                bool lightsPrepared) const
 {
     if (!vao_) throw std::logic_error("Cannot draw a moved-from Renderer");
     validateSurface(material, lighting, uvRegion);
@@ -1335,6 +991,9 @@ void Renderer::drawWithLighting(const SceneLighting* scene, const glm::mat4& vie
     if (!shader.valid())
         shader = type_ == RenderType::TwoD ? ShaderCompiler::builtin2D() : ShaderCompiler::builtin3D();
     const auto& state = *shader.state_;
+    if (scene && !lightsPrepared) prepareSceneLights(*scene, shadows);
+    ScopedStorageBinding lightBinding(0, scene && state.sceneBuffer ?
+        drawBuffer().lightBuffers.at(scene).gpu.name() : 0);
     state.uploadUniforms(*this, viewProjection, cameraPosition);
     uploadSceneLighting(state, scene);
 
@@ -1347,37 +1006,29 @@ void Renderer::drawWithLighting(const SceneLighting* scene, const glm::mat4& vie
     const GLint matricesLocation = state.location("shadowMatrices[0]");
     GLint shadowIndex = -1;
     int legacyLayer = -1;
-    bool useLayers = false;
     auto* map = shadows ? shadows->state_.get() : nullptr;
-    if (scene && scene->size() && (shadowLocation >= 0 || layersLocation >= 0)) {
-        std::array<glm::vec4, SceneLighting::maxLights> settings;
-        std::array<glm::mat4, SceneLighting::maxLights> matrices;
-        settings.fill(glm::vec4(0));
-        matrices.fill(glm::mat4(1));
-        if (material.receiveShadows && type_ == RenderType::ThreeD && map && map->scene == scene) {
-            for (std::size_t i = 0; i < scene->size(); ++i) {
-                const auto& entry = scene->lights_[i];
-                const auto& light = entry.light;
-                if (!shadowsEnabled(light)) continue;
-                const auto view = std::find_if(map->views.begin(), map->views.end(),
-                    [&](const ShadowView& candidate) { return candidate.id == entry.id; });
-                if (view == map->views.end() || !view->matches(light)) continue;
-                const float layer = static_cast<float>(view->firstLayer + 1);
-                settings[i] = {view->sixFaces ? -layer : layer, light.shadowStrength,
-                               light.shadowBias, static_cast<float>(light.shadowFilterRadius)};
-                matrices[i] = view->projection;
-                useLayers = layersLocation >= 0;
-                if (shadowLocation >= 0 && shadowIndex < 0 && light.type == LightType::Directional) {
-                    shadowIndex = static_cast<GLint>(i);
-                    legacyLayer = view->firstLayer;
-                    glUniformMatrix4fv(state.location("shadowViewProjection"), 1, GL_FALSE,
-                                       glm::value_ptr(view->projection));
-                }
+    const bool receives = scene && material.receiveShadows && type_ == RenderType::ThreeD &&
+                          map && map->scene == scene;
+    const bool useLayers = receives && layersLocation >= 0;
+    glUniform1i(state.location("receiveShadows"), receives);
+    if (scene && scene->size() && (shadowLocation >= 0 || settingsLocation >= 0 || matricesLocation >= 0)) {
+        const auto& records = drawBuffer().lightBuffers.at(scene).records;
+        const auto limit = state.legacyLimit ? state.legacyLimit : static_cast<int>(SceneLighting::legacyLightCount);
+        const int count = std::min(static_cast<int>(records.size()), limit);
+        std::array<glm::vec4, SceneLighting::legacyLightCount> settings;
+        std::array<glm::mat4, SceneLighting::legacyLightCount> matrices;
+        for (int i = 0; i < count; ++i) {
+            settings[i] = receives ? records[i].shadowSettings : glm::vec4(0);
+            matrices[i] = records[i].shadowMatrix;
+            if (shadowLocation >= 0 && shadowIndex < 0 && settings[i].x > 0 &&
+                scene->lights_[i].light.type == LightType::Directional) {
+                shadowIndex = i;
+                legacyLayer = static_cast<int>(settings[i].x) - 1;
+                glUniformMatrix4fv(state.location("shadowViewProjection"), 1, GL_FALSE, glm::value_ptr(matrices[i]));
             }
         }
-        const auto count = static_cast<GLsizei>(scene->size());
         glUniform4fv(settingsLocation, count, glm::value_ptr(settings.front()));
-        if (useLayers) glUniformMatrix4fv(matricesLocation, count, GL_FALSE, glm::value_ptr(matrices.front()));
+        glUniformMatrix4fv(matricesLocation, count, GL_FALSE, glm::value_ptr(matrices.front()));
     }
     glUniform1i(state.location("shadowLightIndex"), shadowIndex);
     glUniform1i(layersLocation, 3);
@@ -1391,8 +1042,39 @@ void Renderer::drawWithLighting(const SceneLighting* scene, const glm::mat4& vie
 
     GLint previousUnit = GL_TEXTURE0, previous2D = 0, previousCube = 0, previousShadow = 0;
     GLint previousLayers = 0;
-    const bool hasSamplers = textureLocation >= 0 || cubeLocation >= 0 || shadowIndex >= 0 || useLayers;
+    struct MapSlot {
+        const TextureBinding& binding;
+        const char* sampler;
+        const char* presence;
+        GLint previous = 0;
+        bool active = false;
+    };
+    MapSlot maps[] = {
+        {material.normalMap, "normalMap", "hasNormalMap"},
+        {material.metallicMap, "metallicMap", "hasMetallicMap"},
+        {material.roughnessMap, "roughnessMap", "hasRoughnessMap"},
+        {material.occlusionMap, "occlusionMap", "hasOcclusionMap"},
+        {material.emissiveMap, "emissiveMap", "hasEmissiveMap"}
+    };
+    bool hasSamplers = textureLocation >= 0 || cubeLocation >= 0 || shadowIndex >= 0 || useLayers;
+    for (auto& slot : maps) {
+        if (slot.binding.image.isCubemap())
+            throw std::invalid_argument(std::string(slot.sampler) + " requires a 2D image");
+        slot.active = state.location(slot.sampler) >= 0 && slot.binding.image.valid();
+        hasSamplers = hasSamplers || slot.active;
+    }
     if (hasSamplers) glGetIntegerv(GL_ACTIVE_TEXTURE, &previousUnit);
+    int unit = 4;
+    for (auto& slot : maps) {
+        glUniform1i(state.location(slot.sampler), unit);
+        glUniform1i(state.location(slot.presence), slot.active);
+        if (slot.active) {
+            glActiveTexture(GL_TEXTURE0 + unit);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &slot.previous);
+            slot.binding.image.bind(slot.binding.sampling);
+        }
+        ++unit;
+    }
     if (textureLocation >= 0) {
         glActiveTexture(GL_TEXTURE0);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous2D);
@@ -1440,6 +1122,14 @@ void Renderer::drawWithLighting(const SceneLighting* scene, const glm::mat4& vie
     if (useLayers) {
         glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(previousLayers));
+    }
+    unit = 4;
+    for (const auto& slot : maps) {
+        if (slot.active) {
+            glActiveTexture(GL_TEXTURE0 + unit);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(slot.previous));
+        }
+        ++unit;
     }
     if (hasSamplers) glActiveTexture(static_cast<GLenum>(previousUnit));
 }

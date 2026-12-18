@@ -71,7 +71,7 @@ Window::Window(const char* title, int width, int height, WindowFlags flags)
     SDL_GLContext previousContext = SDL_GL_GetCurrentContext();
     try {
         // Identical pixel format/context attributes make our windows compatible.
-        require(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3), "GL major version");
+        require(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4), "GL major version");
         require(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3), "GL minor version");
         require(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE), "GL profile");
         require(SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1), "GL double buffering");
@@ -80,12 +80,12 @@ Window::Window(const char* title, int width, int height, WindowFlags flags)
         require(state_->handle != nullptr, "Window creation");
         if (first) {
             state.context = SDL_GL_CreateContext(state_->handle);
-            require(state.context != nullptr, "OpenGL context creation");
+            require(state.context != nullptr, "OpenGL 4.3 core context creation");
         }
         require(SDL_GL_MakeCurrent(state_->handle, state.context), "Selecting window");
         if (first) {
-            if (!gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress)))
-                throw std::runtime_error("Could not load OpenGL 3.3");
+            if (!gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress)) || !GLAD_GL_VERSION_4_3)
+                throw std::runtime_error("Could not load OpenGL 4.3");
             // The new context already has the other engine defaults.
             glEnable(GL_DEPTH_TEST);
         }

@@ -1,2 +1,7 @@
 # Release and package archives
 *.zip
+
+# Generated Jolt intermediates and the physics world object
+/AtlasEngine/build/atlas/_dependencies/JoltPhysics/
+/AtlasEngine/build/atlas/Physics/CMakeFiles/AtlasPhysics.dir/source/PhysicsWorld.cpp.obj
+/AtlasEngine/build/atlas/Gameplay/

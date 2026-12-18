@@ -47,6 +47,11 @@ if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   include("C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Physics/cmake_install.cmake")
 endif()
 
+if(NOT CMAKE_INSTALL_LOCAL_ONLY)
+  # Include the install script for the subdirectory.
+  include("C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/cmake_install.cmake")
+endif()
+
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/lib" TYPE STATIC_LIBRARY OPTIONAL FILES "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/AtlasEngine.lib")
 endif()
@@ -61,7 +66,8 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Engine/header/"
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Renderer/header/"
     "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Physics/header/"
-    FILES_MATCHING REGEX "/[^/]*\\.hpp$" REGEX "/windowpresentation\\.hpp$" EXCLUDE)
+    "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/Gameplay/header/"
+    FILES_MATCHING REGEX "/[^/]*\\.hpp$" REGEX "/windowpresentation\\.hpp$" EXCLUDE REGEX "/private$" EXCLUDE)
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
@@ -74,6 +80,10 @@ endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/AtlasEngine/licenses" TYPE FILE RENAME "SDL.txt" FILES "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/_dependencies/SDL/LICENSE.txt")
+endif()
+
+if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/AtlasEngine/licenses" TYPE FILE RENAME "Jolt.txt" FILES "C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/_dependencies/JoltPhysics/LICENSE")
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)

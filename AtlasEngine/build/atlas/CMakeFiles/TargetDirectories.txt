@@ -21,6 +21,12 @@ C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/glm/glm
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/glm/glm/CMakeFiles/list_install_components.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/glm/glm/CMakeFiles/install.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/glm/glm/CMakeFiles/install/local.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/Jolt.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/edit_cache.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/rebuild_cache.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/list_install_components.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/install.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/_dependencies/JoltPhysics/Build/CMakeFiles/install/local.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Engine/CMakeFiles/AtlasEngineRuntime.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Engine/CMakeFiles/edit_cache.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Engine/CMakeFiles/rebuild_cache.dir
@@ -39,3 +45,9 @@ C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Physics/CMakeFiles/re
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Physics/CMakeFiles/list_install_components.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Physics/CMakeFiles/install.dir
 C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Physics/CMakeFiles/install/local.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/AtlasGameplay.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/edit_cache.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/rebuild_cache.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/list_install_components.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/install.dir
+C:/Users/mottc/Desktop/AtlasEngine/AtlasEngine/build/atlas/Gameplay/CMakeFiles/install/local.dir

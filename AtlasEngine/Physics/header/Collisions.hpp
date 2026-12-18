@@ -84,5 +84,6 @@ public:
                                                          const Transform& otherTransform = {}) const;
 
 private:
+    friend class PhysicsWorld;
     Shape shape_;
 };

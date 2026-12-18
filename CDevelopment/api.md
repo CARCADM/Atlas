@@ -1,21 +1,36 @@
 # AtlasEngine C++ development
 
-Extract the whole kit on Windows x64 with an OpenGL 3.3 core driver. Open the kit in your editor and edit [project/main.cpp](project/main.cpp) and [project/assets/](project/assets/). You can rename the project folder and pass its new name to the build script. The C++ workflow gives you direct control of the application loop and native APIs. Lua is AtlasEngine's primary scene-authoring workflow and ships separately in LuaDevelopment.zip.
+Extract the whole kit on Windows x64 with an OpenGL 4.3 core driver. Open the kit in your editor and edit [project/main.cpp](project/main.cpp) and [project/assets/](project/assets/). You can rename the project folder and pass its new name to the build script. The C++ workflow gives you direct control of the application loop and native APIs. Lua is AtlasEngine's primary scene-authoring workflow and ships separately in LuaDevelopment.zip.
 
 ## C++ API
 
-The included SDK supplies AtlasLib.hpp, the import library and the engine DLL. With the Visual Studio 18 Community x64 C++ toolchain installed, run the batch file from the SDK root. Give it your renamed project folder if needed.
+The included SDK supplies AtlasLib.hpp, the import library and the engine DLL. Install Visual Studio or Build Tools with the x64 C++ toolchain, CMake and Ninja. Run the batch file from the extracted kit root. Give it your renamed project folder if needed.
 
 ~~~powershell
-.\buildPlayground.bat project
-.\build\playground\Release\Playground.exe
+.\build.bat project
+.\build\project\Game.exe
 ~~~
 
-For your own CMake target, add SDK/ to CMAKE_PREFIX_PATH, use find_package(AtlasEngine CONFIG REQUIRED) and link Atlas::AtlasEngine. Use a compatible x64 MSVC toolchain and Release runtime. Keep the matching engine DLL and the native runtime dependencies from Runtime/ beside the executable when moving a native build to another machine. The build script copies the matching DLLs beside the playground.
+For your own CMake target, add SDK/ to CMAKE_PREFIX_PATH, use find_package(AtlasEngine CONFIG REQUIRED) and link Atlas::AtlasEngine. Use a compatible x64 MSVC toolchain and Release runtime. Keep the matching engine DLL and the native runtime dependencies from Runtime/ beside the executable when moving a native build to another machine. The build script copies the matching DLLs beside the executable. Recompile existing native projects with the matching headers, import library and DLL because the Material and SceneLighting layouts changed.
+
+The release starter opens an empty window. The recommended workspace is below. Put reusable implementation files in `src/`, add them to `add_executable` and place headers in `include/`. Asset subfolders are optional. The first example uses your own image.
+
+```text
+project/
+    CMakeLists.txt
+    main.cpp
+    include/
+    src/
+    assets/
+        shaders/
+        textures/
+```
+
+The starter uses the source assets during development. For distribution, copy your assets and licenses and change the asset root to a location relative to the installed game.
 
 ### First scene
 
-This complete `main.cpp` draws the supplied brick image on a square. Press **F** to turn it around and **C** to toggle culling. With culling on, the back disappears. With culling off, the back shows a mirrored image.
+This complete `main.cpp` draws a square. Save your image at `project/assets/textures/brick.jpg` first. Press **F** to turn it around and **C** to toggle culling. With culling on, the back disappears. With culling off, the back shows a mirrored image.
 
 ```cpp
 #include "AtlasLib.hpp"
@@ -25,14 +40,14 @@ This complete `main.cpp` draws the supplied brick image on a square. Press **F**
 int main()
 {
     try {
-        Assets::setRoot(PLAYGROUND_ASSET_DIR);
+        Assets::setRoot(ATLAS_ASSET_DIR);
         Window window("Textured square");
         Core::setBackfaceCulling(true);
 
         Viewer camera;
         camera.transform.position.z = 3.0f;
-        auto wall = Renderer::rectangle(2.0f, 2.0f);
-        wall.material.texture2D.image = Texture::load2D("TextTexture.jpg");
+        GameObject wall(Renderer::rectangle(2.0f, 2.0f));
+        wall.material().texture2D.image = Texture::load2D("textures/brick.jpg");
 
         bool flipped = false;
         while (EventBus::PollEvents()) {
@@ -44,13 +59,12 @@ int main()
             if (Input::GetDown(KeyCode::F)) {
                 flipped = !flipped;
                 const float yaw = flipped ? 180.0f : 0.0f;
-                wall.transform.rotation = Math::fromEulerDegrees({0.0f, yaw, 0.0f});
+                wall.renderable().transform.rotation = Math::fromEulerDegrees({0.0f, yaw, 0.0f});
             }
 
             if (!window.beginFrame()) continue;
             const auto size = window.pixelSize();
             camera.projection = Viewport::orthographic(size.x, size.y, 1.5f, 0.1f, 10.0f);
-            wall.draw();
             window.present();
         }
     } catch (const std::exception& error) {
@@ -63,7 +77,48 @@ int main()
 
 Create the window first and keep it alive until the meshes, textures, shaders and shader compilers have been destroyed. Use the main thread. Load assets once before the loop. Transform and material edits persist, and each `draw()` applies only to the current frame.
 
-The Playground CMake project defines `PLAYGROUND_ASSET_DIR` as its source directory’s `assets/` folder. In another application, pass your own asset directory to `Assets::setRoot()`. The default is `assets/` beneath the working directory. `Assets::resolve()` accepts either slash and rejects absolute paths and paths that escape the root.
+The starter CMake project defines `ATLAS_ASSET_DIR` as its source directory’s `assets/` folder. In another application, pass your own asset directory to `Assets::setRoot()`. The default is `assets/` beneath the working directory. `Assets::resolve()` accepts either slash and rejects absolute paths and paths that escape the root.
+
+### GameObjects
+
+Create a GameObject on the main thread after opening a window. It owns its mesh and automatically adds its components to the draw and physics buffers. The body supplies the initial pose when both components are present. Use matching local dimensions for the mesh and collider. Scale applies to both.
+
+```cpp
+PhysicsWorld world;
+SceneLighting lights;
+lights.addLight(Light{LightType::Directional});
+lights.activate();
+
+PhysicsObject box(Collision{Collisions::OBB{{}, Vector(0.5f), {}}});
+box.transform.position = {0, 2, 0};
+GameObject crate(world, Renderer::cube(), box);
+crate.material().baseColor = {1, 0.5f, 0.1f};
+crate.setAngularVelocity({0, 2, 0});
+
+PhysicsObject floor(Collision{Collisions::AABB{Vector(-0.5f), Vector(0.5f)}}, 0);
+floor.transform.scale = {10, 1, 10};
+floor.transform.position.y = -0.5f;
+GameObject ground(world, Renderer::cube(), floor);
+
+// Once per update, with dt in seconds
+world.step(dt);
+if (crate.hadContact(ground)) crate.material().baseColor = {0, 1, 0};
+if (window.beginFrame()) window.present();
+```
+
+Use `GameObject panel(Renderer::rectangle())` for a visual or `GameObject player(world, capsule, 0.0f)` for an invisible controller with gravity disabled. Keep each object at a stable address. For a growing collection use `std::unique_ptr<GameObject>`. Destruction unregisters both components. Release mesh owners before the last window.
+
+| Operation | Effect |
+| --- | --- |
+| `transform()`, `setTransform(pose)` | Read the current pose or replace it. Setting a simulated pose rebuilds the collider, preserving velocity and gravity. Use velocity for continuous movement. |
+| `setVisible(false)` | Hide a mesh while its simulation continues. Use true to restore drawing, including after a draw buffer purge. |
+| `material()`, `renderable()` | Borrow the material or mesh for direct edits. Keep the mesh in its owner. Direct mesh pose edits last until the next simulation write. |
+| `setVelocity(v)`, `setAngularVelocity(w)`, `setFriction(f)`, `resetBody(p, v)` | Use the same units and rules as [PhysicsWorld](#physics-world). |
+| `physicsObject()` | Read a detached snapshot. To change mass or shape, edit it and call `setPhysicsObject(world, snapshot, gravityFactor)`. The factor defaults to 1. |
+| `physicsWorld()`, `bodyId()` | Access the live backend. For example, `world.setFriction(crate.bodyId(), 0.3f)`. |
+| `removePhysics()`, `hasPhysics()`, `hasRenderable()` | Detach a body or inspect components. Accessing a missing component throws. |
+
+`world.replaceBody(id, description, gravityFactor)` preserves the ID and updates the linked pose. `world.setTransform(id, pose)` changes pose and scale. `world.removeBody(id)`, `world.clear()` and world destruction detach affected bodies while keeping their meshes alive. Clearing also removes standalone bodies. Step each world once per update even with multiple windows.
 
 ### Draw buffer
 
@@ -107,7 +162,7 @@ const std::vector<unsigned int> indices{0, 1, 2, 0, 2, 3};
 const std::vector<Vector2> uv{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 
 Renderer panel(points, indices, {}, RenderType::TwoD, uv);
-panel.material.texture2D.image = Texture::load2D("TextTexture.jpg");
+panel.material.texture2D.image = Texture::load2D("textures/brick.jpg");
 ```
 
 - The vector overload takes `points, indices, normals, type, texCoords`. Omit the last three for generated normals, 3D shading and generated UVs. Each supplied attribute array needs one entry per vertex.
@@ -120,9 +175,9 @@ Assign a `Material` to change the whole surface. Change just `material.shader` t
 
 ```cpp
 Material brick;
-brick.texture2D.image = Texture::load2D("TextTexture.jpg");
-brick.specularColor = {0.1f, 0.1f, 0.1f};
-brick.shininess = 12.0f;
+brick.texture2D.image = Texture::load2D("textures/brick.jpg");
+brick.roughness = 0.8f;
+brick.metallic = 0.0f;
 
 auto box = Renderer::cube();
 box.material = brick;
@@ -133,20 +188,39 @@ box.lighting.direction = {-0.5f, -1.0f, -0.8f};
 | --- | --- | --- |
 | `baseColor` | White | Multiplies sampled RGB. Use white for an untinted image. |
 | `ambientColor` | 0.2 per channel | Indirect light response in 3D |
-| `diffuseColor` | White | Directional light response in 3D |
-| `specularColor` | 0.35 per channel | Highlight color in 3D |
-| `shininess` | 32 | Higher values narrow highlights. Minimum 1. |
+| `diffuseColor` | White | Diffuse tint in 3D |
+| `specularColor` | 0.35 per channel | Legacy custom shaders |
+| `shininess` | 32 | Legacy custom shaders. Minimum 1. |
 | `opacity` | 1 | Multiplies texture alpha. Range 0 to 1. |
 | `texture2D`, `cubemap` | Empty | Independent image and sampling settings |
 | `shader` | Type-specific built-in on a new renderer | An empty `Shader{}` falls back to the renderer's default shader. |
 
 Use finite, nonnegative RGB values. For draws without scene lighting, each renderer uses its own `lighting.direction` (the world-space direction the light travels), `lighting.color`, and `lighting.ambientColor`. Use a finite, nonzero direction. The built-in 2D shader is unlit.
 
-**`resetMaterial()` clears both texture slots** and restores the original shader and material defaults. It leaves the UV region, transform and lighting alone. For transparency, draw opaque meshes first, then transparent ones from farthest to nearest. Reduced opacity or a sampled image with translucent pixels enables blending and temporarily disables depth writes.
+**`resetMaterial()` clears all texture slots** and restores the original shader and material defaults. It leaves the UV region, transform and lighting alone. For transparency, draw opaque meshes first, then transparent ones from farthest to nearest. Reduced opacity or a sampled image with translucent pixels enables blending and temporarily disables depth writes.
+
+### Physically based materials
+
+The built-in 3D shader uses a metallic-roughness Cook–Torrance model with GGX microfacets, Smith masking and Schlick Fresnel. Point and spot lights use inverse-square attenuation with a smooth cutoff at their range. Revisit brightness values from older scenes. Lighting uses linear RGB, followed by Reinhard tone mapping and sRGB output. The unlit 2D shader still multiplies the image by the tint.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `metallic` | 0 | 0 for a dielectric, 1 for a metal whose reflection is tinted by base color |
+| `roughness` | 0.5 | 0 for polished, 1 for matte. Shading uses a minimum of 0.045 for numerical stability. |
+| `ambientOcclusion` | 1 | Ambient visibility. Zero blocks the ambient term only. |
+| `normalScale` | 1 | Nonnegative strength of tangent-space XY perturbations |
+| `emissiveColor`, `emissiveStrength` | Black, 1 | Linear RGB times a nonnegative multiplier. Emission brightens the surface itself. |
+| `normalMap` | Empty | Linear RGB tangent-space normals, +Y up. Provide nondegenerate UVs. |
+| `metallicMap`, `roughnessMap`, `occlusionMap` | Empty | Red channel of each linear image multiplies its matching scalar |
+| `emissiveMap` | Empty | sRGB image multiplied by emission color and strength |
+
+Keep the first three scalars in [0, 1]. Use white emission or metallic 1 to get the full effect of the corresponding map. Base color images are sRGB. Use linear RGB values for numeric tints. Each map uses the mesh UV region. Ambient light is a simple scene color. Environment reflections, indirect bounces and bloom are outside this model.
+
+Each new image field is a `TextureBinding` with independent `image` and `sampling`. For example, use `box.material.normalMap.image = Texture::load2D("textures/normal.png");` and `box.material.normalScale = 0.6f;`.
 
 ### Textures
 
-`Texture::load2D("TextTexture.jpg")` loads the supplied image from the asset root. For a nested image use `Texture::load2D("textures/tex.png")`. Cubemap faces follow the same rule. `valid()`, `width()`, `height()` and `mipLevels()` report image information. Empty textures return false and zero. The supplied 447 × 447 brick image has nine levels including the original. Assign `Texture{}` to a slot's `image` to remove it.
+`Texture::load2D("textures/brick.jpg")` reads your image from `assets/textures/`. Cubemap faces follow the same rule. `valid()`, `width()`, `height()` and `mipLevels()` report image information. Empty textures return false and zero. Assign `Texture{}` to a slot's `image` to remove it.
 
 #### Sampling and image regions
 
@@ -193,7 +267,7 @@ The built-ins use local vertex position as the cubemap direction. Both image slo
 
 ### Culling and depth
 
-`Core` settings apply immediately to subsequent draws in every window. Create a window first. The engine starts with culling **off**. The playground and first scene explicitly turn it **on**.
+`Core` settings apply immediately to subsequent draws in every window. Create a window first. The engine starts with culling **off**. The first scene explicitly turns it **on**.
 
 ```cpp
 Core::setBackfaceCulling(true);
@@ -257,11 +331,11 @@ lights.removeLight(lampId);
 
 All lights have a finite, nonnegative RGB color and intensity. Scale is ignored. Point and spot lights require a positive finite range. Spot half angles must satisfy `0 <= inner < outer <= 90` degrees. Invalid light data used by a shader throws during drawing.
 
-The scene owns a copy of each added light. Keep the returned ID for later edits and removal. Adding or removing lights can invalidate references from `light(id)`. A scene holds up to `SceneLighting::maxLights` (16). Adding another light at capacity throws `std::length_error`. Use `box.draw(lights, viewProjection, cameraPosition)` to supply the camera explicitly.
+The scene owns a copy of each added light. Keep the returned ID for later edits and removal. Adding or removing lights can invalidate references from `light(id)`. Scene light storage grows dynamically. The deprecated `SceneLighting::maxLights` describes the old uniform arrays only. A scene that exceeds GPU storage throws `std::length_error` when drawn. Keep the window alive until you release the scene and its GPU resources. Use `box.draw(lights, viewProjection, cameraPosition)` to supply the camera explicitly.
 
 ### Scene shadows
 
-The DrawBuffer prepares shadows for all participating directional, point and spot lights, up to the scene limit of 16 lights. A shadow dims only that light's direct diffuse and specular contribution. Ambient illumination and other lights remain independent.
+The DrawBuffer prepares shadows for participating directional, point and spot lights within the scene’s shadow budget. A shadow dims only that light's direct diffuse and specular contribution. Ambient illumination and other lights remain independent.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -281,6 +355,7 @@ In this example the floor receives shadows from the cube. The scene owns a copy 
 SceneLighting scene;
 scene.shadowBounds = {{-7, -0.3f, -8}, {7, 3.5f, 8}};
 scene.shadowResolution = 1024;
+scene.shadowLayerBudget = 24;
 scene.addLight(Light{LightType::Directional});
 Light lamp{LightType::Point};
 lamp.transform.position = {2, 3, 1};
@@ -294,6 +369,8 @@ Renderer::RegisterRenderable(cube);
 ```
 
 The DrawBuffer borrows the scene until it is destroyed or replaced. Pass `nullptr` to restore fallback lighting.
+
+The default budget is 96 shadow faces, capped by the GPU array-layer limit. Atlas considers lights in insertion order and skips shadow allocation for lights whose faces do not fit. They still illuminate the scene. Zero disables shadow maps. Set `scene.shadowLayerBudget` to a nonnegative integer.
 
 Directional bounds default to `{-10, -5, -10}` through `{10, 10, 10}` in world units. Local lights use their own position and range, with a near plane at 0.1% of range. A spotlight also uses its rotation and outer half angle. Resolution defaults to 1024 × 1024 per view. Point lights and spotlights with an outer half angle of at least 85° use six views each. Other lights use one. Lower resolution or disable shadows on fill lights to reduce GPU memory use.
 
@@ -323,9 +400,88 @@ wall.material.shader = ShaderCompiler::builtin2D();
 
 `ShaderCompiler::builtin3D()` selects the lit 3D shader. `Shader::valid()` reports whether a handle references a compiled program. A compiler caches successful registrations by resolved path. Restart the scene or use a fresh compiler to pick up file changes.
 
-Each `.atlas` file needs exactly one `#stage vertex` and one `#stage fragment` line, in either order. Before the first stage use only blank lines and `//` comments. Each stage contains its own GLSL source, normally starting with `#version 330 core`. The [supplied example](project/assets/shaders/example.atlas) shows both stages with a color gradient and optional image.
+A graphics `.atlas` file needs exactly one `#stage vertex` and one `#stage fragment`. Add one optional `#stage geometry` using `layout(triangles) in;`. A compute file contains only `#stage compute`. Use each marker on its own line. Each section has its own GLSL source and version directive. Blank lines and `//` comments may precede the first stage. Existing GLSL 330 graphics shaders still work. Use GLSL 430 for compute and shader storage. Errors identify the asset and the offending section or link step.
+
+Save this graphics program as `assets/shaders/example.atlas`. The middle stage forwards one triangle. Remove that entire stage for a two-stage program with the same output.
+
+```glsl
+#stage vertex
+#version 430 core
+layout(location = 0) in vec3 position;
+uniform mat4 model, viewProjection;
+void main() {
+    gl_Position = viewProjection * model * vec4(position, 1.0);
+}
+
+#stage geometry
+#version 430 core
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 3) out;
+void main() {
+    for (int i = 0; i < 3; ++i) {
+        gl_Position = gl_in[i].gl_Position;
+        EmitVertex();
+    }
+    EndPrimitive();
+}
+
+#stage fragment
+#version 430 core
+struct Material { vec3 baseColor; };
+uniform Material material;
+out vec4 fragmentColor;
+void main() {
+    fragmentColor = vec4(material.baseColor, 1.0);
+}
+```
+
+Save this compute example as `assets/shaders/double.atlas`.
+
+```glsl
+#stage compute
+#version 430 core
+layout(local_size_x = 8) in;
+layout(std430, binding = 1) buffer Data { float values[]; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i < values.length()) values[i] *= 2.0;
+}
+```
+
+Dispatch takes a nonempty array of floats and optional **workgroup counts** X, Y, Z, each defaulting to 1. One group above runs eight invocations. For larger arrays round the group count up and guard the last group. Keep accesses in bounds and use only the provided buffer. Dispatch waits for GPU readback and returns a fresh array. Prefer setup or occasional batch work over per-object dispatches. Only graphics programs can be assigned to materials. Create a window before loading programs.
+
+```cpp
+auto program = Shader::load("shaders/double.atlas");
+if (program.isCompute()) {
+    const auto doubled = program.dispatch({1.0f, 2.0f, 3.0f});  // 2, 4, 6
+}
+```
+
+`Shader::load(path)` returns a managed program. Use a persistent `ShaderCompiler` for path caching. `hasGeometry()` identifies the optional geometry stage. Set `wall.material.shader` to your graphics program. An invalid stage combination or incompatible link throws with the asset path.
 
 #### Shader contract
+
+The renderer uploads one shader storage buffer per scene. Each record is 144 bytes. The GPU's maximum shader storage block size limits the count and an oversized scene fails on draw. Every additional light adds shading work. Turn off shadows on decorative lights.
+
+Custom GLSL 430 graphics shaders can read the same data. Keep the block name, layout and field order exactly as shown.
+
+```glsl
+struct AtlasLight {
+    vec4 positionType;    // xyz position, w directional 0, point 1, spot 2
+    vec4 directionRange;  // xyz travel direction, w range
+    vec4 colorIntensity;  // rgb linear color, w intensity
+    vec4 spotCosines;     // xy inner and outer cosine
+    vec4 shadowSettings;  // signed layer, strength, depth bias, filter radius
+    mat4 shadowMatrix;
+};
+layout(std430, binding = 0) readonly buffer AtlasLights { AtlasLight lights[]; };
+uniform int sceneLightCount;
+uniform vec3 sceneAmbientColor;
+uniform bool receiveShadows;
+uniform sampler2DArray shadowMaps;
+```
+
+Iterate from 0 up to but excluding `sceneLightCount`. A negative count selects fallback lighting. An empty scene has count zero. Only sample shadows when `receiveShadows` is true and the layer is nonzero. Positive layers select a single view, negative layers select six faces. The first texture layer is `int(abs(layer)) - 1`. Legacy uniform arrays still work with the count limited to the smallest active array, at most 16.
 
 Declare only the inputs you use. Match the attribute locations and the exact uniform names and types below. The engine supplies their values on each draw.
 
@@ -336,8 +492,10 @@ Declare only the inputs you use. Match the attribute locations and the exact uni
 | `mat4` | `model`, `viewProjection` |
 | `mat3` | `normalMatrix` |
 | `vec3` | `cameraPosition`, `lightDirection`, `lightColor`, `lightAmbientColor` |
-| `vec3` material fields | `material.baseColor`, `material.ambientColor`, `material.diffuseColor`, `material.specularColor` |
-| `float` material fields | `material.shininess`, `material.opacity` |
+| `vec3` material fields | `material.baseColor`, `material.ambientColor`, `material.diffuseColor`, `material.specularColor`, `material.emissiveColor` |
+| `float` material fields | `material.shininess`, `material.opacity`, `material.metallic`, `material.roughness`, `material.ambientOcclusion`, `material.emissiveStrength`, `material.normalScale` |
+| `sampler2D` | `normalMap`, `metallicMap`, `roughnessMap`, `occlusionMap`, `emissiveMap` on units 4 through 8 |
+| `bool` | `hasNormalMap`, `hasMetallicMap`, `hasRoughnessMap`, `hasOcclusionMap`, `hasEmissiveMap` |
 | `vec2` | `uvOffset`, `uvScale` |
 | `sampler2D`, `samplerCube` | `surfaceTexture`, `surfaceCubemap`, respectively |
 | `bool` | `hasTexture2D`, `hasCubemap` |
@@ -350,7 +508,7 @@ Declare only the inputs you use. Match the attribute locations and the exact uni
 
 Custom shaders opt into scene lighting by declaring and using these uniforms. Iterate over indices below `sceneLightCount`. A count of zero or less means there are no scene array entries to read. The legacy `lightDirection`, `lightColor`, and `lightAmbientColor` still carry the mesh's fallback values.
 
-For multi-light receivers, declare `sampler2DArray shadowMaps` (unit 3), `mat4 shadowMatrices[16]` and `vec4 shadowSettings[16]`. The settings store a signed layer number, strength, bias and radius. Zero in X disables shadows. A positive X selects layer `int(x) - 1` and a world-to-clip matrix. A negative X selects six consecutive layers starting at `int(-x) - 1` in +X, −X, +Y, −Y, +Z, −Z order. Rotate the light-relative position into the dominant cube face before applying its projection matrix. Divide clip XYZ by W and remap to [0, 1] before comparing depth. The built-in 3D shader handles all of this automatically.
+For legacy multi-light receivers, declare `sampler2DArray shadowMaps` (unit 3), `mat4 shadowMatrices[16]` and `vec4 shadowSettings[16]`. The settings store a signed layer number, strength, bias and radius. Zero in X disables shadows. A positive X selects layer `int(x) - 1` and a world-to-clip matrix. A negative X selects six consecutive layers starting at `int(-x) - 1` in +X, −X, +Y, −Y, +Z, −Z order. Rotate the light-relative position into the dominant cube face before applying its projection matrix. Divide clip XYZ by W and remap to [0, 1] before comparing depth. The built-in 3D shader handles all of this automatically.
 
 For the first participating directional light, older custom receivers can also declare `int shadowLightIndex`, `mat4 shadowViewProjection`, and `sampler2D directionalShadowMap`. An index of −1 disables lookup. Otherwise, the index selects the occluded scene light. Transform the world position by the orthographic shadow view-projection matrix, remap clip coordinates from [−1, 1] to [0, 1], and compare the remapped Z with the map's stored depth. Coordinates outside that volume are lit. The shadow sampler uses texture unit 2.
 
@@ -443,6 +601,37 @@ Copy an `Event` if you need it after the next poll. Ranges and pointers expire a
 `Engine::GetDeltaTime()` returns elapsed seconds as a double. `Engine::GetDeltaTimeF()` returns the same value as a float. All windows share the sample, and the first poll returns zero elapsed time. Multiply movement speed by this interval for frame-independent motion. Mouse delta already measures movement over the interval.
 
 For an independent timer, keep a `FrameClock` and call `tick()` when that system updates. `deltaTime()` reads the latest sample. The first tick after creation or `reset()` returns zero.
+
+### Physics world
+
+Include `AtlasLib.hpp` and keep a `PhysicsWorld` alive across frames. Use each world on a single thread. The engine DLL contains the solver. Include the bundled Jolt license with redistributed builds.
+
+```cpp
+PhysicsWorld world;
+PhysicsObject floor(Collision{Collisions::AABB{{-5, -1, -5}, {5, 0, 5}}}, 0, 0.6f);
+PhysicsObject cube(Collision{Collisions::OBB{{}, Vector(0.5f), {}}}, 1, 0.6f);
+cube.lockRotationX = cube.lockRotationZ = true;
+cube.angularVelocity = {0, 5, 0};
+cube.friction = 0.8f;
+cube.transform.position = {0, 3, 0};
+const auto ground = world.addBody(floor);
+const auto id = world.addBody(cube);
+
+// In the update loop, with a unit cube mesh and <algorithm> included
+world.step(std::min(Engine::GetDeltaTimeF(), 0.1f));
+mesh.transform = world.body(id).transform;
+const bool landed = world.hadContact(id, ground);
+```
+
+The world copies each body. Zero mass creates a static collider. Dynamic bodies use gravity of −9.81 scene units/s² along Y. Spheres, capsules and oriented boxes rotate freely by default. AABBs stay axis-aligned. Set `lockRotationX`, `lockRotationY` or `lockRotationZ` to true before adding a body to block spin about those world axes. Locks constrain angular velocity and collision impulses. Set all three to keep the initial orientation.
+
+`angularVelocity` uses world radians per second, initially zero. `friction` defaults to 0.5 and accepts finite nonnegative values. Contacts use the geometric mean of both surfaces, so zero on either surface permits frictionless sliding. These settings apply to simulation. Standalone pair responses retain their linear, frictionless behavior.
+
+A gravity factor of zero lets the player fly. Restitution uses the lower value of each pair. Set it on both surfaces to get a bounce. Simulation requires positive radii and box dimensions. The standalone queries also accept zero dimensions.
+
+Step once per update with elapsed seconds in [0, 1]. Atlas subdivides the interval into steps of at most 1/120 second. The solver handles collision response automatically. Each world accepts up to 1024 bodies and reports an error if it runs out of body or contact capacity. IDs belong to one world and expire on removal. The textured cube tumbles freely. The orange crate slides and spins around Y with X and Z locked. Press **Space** to replay or **G** to toggle crate friction between 0.8 and 0 and restart the comparison.
+
+`addBody(object, gravityFactor)` defaults to a factor of 1. `body(id)` returns a detached PhysicsObject snapshot. Use `setVelocity(id, velocity)` or `resetBody(id, position, velocity)` on dynamic bodies. Reset restores the registered orientation and clears spin. Omitting the reset velocity also clears linear motion. Use `world.setAngularVelocity(id, {0, 5, 0})` to restart spin or `world.setFriction(id, 0.8f)` to change grip on either a static or dynamic body. Read the current orientation from `world.body(id).transform.rotation` and spin from `world.body(id).angularVelocity`. `hadContact(a, b)` reads the last solver substep. Sleeping pairs can disappear from this contact cache. Use `Collision::overlaps` for a geometric test. `removeBody(id)` returns false for an unknown ID. Other ID lookups throw.
 
 ### Primitive collision checks
 

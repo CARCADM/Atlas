@@ -14,7 +14,7 @@
 namespace {
 using namespace LuaBinding;
 
-PhysicsObject body(const Options& options)
+PhysicsObject body(const Options& options, Transform pose = {})
 {
     const auto shape = options.name("shape");
     Collision::Shape collider;
@@ -30,9 +30,88 @@ PhysicsObject body(const Options& options)
         throw std::invalid_argument("Expected shape sphere, capsule, aabb or obb");
 
     PhysicsObject result(Collision(collider), options.scalar("mass", 1), options.scalar("restitution", 0));
-    result.transform = options.transform();
+    result.transform = options.transform(pose);
     result.velocity = options.vec("velocity");
+    result.angularVelocity = options.vec("angularVelocity");
+    result.friction = options.scalar("friction", result.friction);
+    result.lockRotationX = options.flag("lockRotationX", false);
+    result.lockRotationY = options.flag("lockRotationY", false);
+    result.lockRotationZ = options.flag("lockRotationZ", false);
     return result;
+}
+
+int addBody(lua_State* lua, Bindings& scene)
+{
+    const Options options(lua, 1);
+    const auto id = scene.physicsWorld.addBody(body(options), options.scalar("gravityFactor", 1));
+    lua_pushinteger(lua, static_cast<lua_Integer>(id));
+    return 1;
+}
+
+int replaceBody(lua_State* lua, Bindings& scene)
+{
+    const Options options(lua, 2);
+    scene.physicsWorld.replaceBody(integer(lua, 1), body(options), options.scalar("gravityFactor", 1));
+    return 0;
+}
+
+int clearPhysics(lua_State*, Bindings& scene)
+{
+    scene.physicsWorld.clear();
+    return 0;
+}
+
+int removeBody(lua_State* lua, Bindings& scene)
+{
+    lua_pushboolean(lua, scene.physicsWorld.removeBody(integer(lua, 1)));
+    return 1;
+}
+
+int bodyMotion(lua_State* lua, Bindings& scene)
+{
+    const auto snapshot = scene.physicsWorld.body(integer(lua, 1));
+    pushVector(lua, snapshot.transform.position);
+    pushVector(lua, snapshot.velocity);
+    pushQuaternion(lua, snapshot.transform.rotation);
+    pushVector(lua, snapshot.angularVelocity);
+    return 4;
+}
+
+int setVelocity(lua_State* lua, Bindings& scene)
+{
+    scene.physicsWorld.setVelocity(integer(lua, 1), vectorAt(lua, 2));
+    return 0;
+}
+
+int setAngularVelocity(lua_State* lua, Bindings& scene)
+{
+    scene.physicsWorld.setAngularVelocity(integer(lua, 1), vectorAt(lua, 2));
+    return 0;
+}
+
+int setFriction(lua_State* lua, Bindings& scene)
+{
+    scene.physicsWorld.setFriction(integer(lua, 1), number(lua, 2));
+    return 0;
+}
+
+int resetBody(lua_State* lua, Bindings& scene)
+{
+    const auto velocity = lua_isnoneornil(lua, 3) ? Vector{} : vectorAt(lua, 3);
+    scene.physicsWorld.resetBody(integer(lua, 1), vectorAt(lua, 2), velocity);
+    return 0;
+}
+
+int stepPhysics(lua_State* lua, Bindings& scene)
+{
+    scene.physicsWorld.step(number(lua, 1));
+    return 0;
+}
+
+int hadContact(lua_State* lua, Bindings& scene)
+{
+    lua_pushboolean(lua, scene.physicsWorld.hadContact(integer(lua, 1), integer(lua, 2)));
+    return 1;
 }
 
 int overlaps(lua_State* lua, Bindings&)
@@ -91,7 +170,7 @@ int testCollision(lua_State* lua, Bindings&)
 template<class T>
 std::vector<T> readArray(lua_State* lua, int index, T (*read)(lua_State*, int))
 {
-    if (!lua_istable(lua, index)) throw std::invalid_argument("Expected a mesh array");
+    if (!lua_istable(lua, index)) throw std::invalid_argument("Expected an array");
     index = lua_absindex(lua, index);
     const auto count = lua_rawlen(lua, index);
     std::vector<T> result;
@@ -192,23 +271,51 @@ Texture cubemap(lua_State* lua, int index)
                                  faces.name("positiveZ"), faces.name("negativeZ")});
 }
 
+TextureBinding& materialSlot(Material& surface, const std::string& slot)
+{
+    if (slot == "texture") return surface.texture2D;
+    if (slot == "cubemap") return surface.cubemap;
+    if (slot == "normalMap") return surface.normalMap;
+    if (slot == "metallicMap") return surface.metallicMap;
+    if (slot == "roughnessMap") return surface.roughnessMap;
+    if (slot == "occlusionMap") return surface.occlusionMap;
+    if (slot == "emissiveMap") return surface.emissiveMap;
+    throw std::invalid_argument("Unknown material texture slot: " + slot);
+}
+
 void setSurface(Renderer& mesh, Bindings& scene, const Options& options, Material surface = {})
 {
     if (options.has("shader")) {
         const auto shader = options.name("shader");
         surface.shader = shader.empty() ? Shader{} : scene.shaders.registerShader(shader);
     }
-    if (options.has("texture")) {
-        const auto texture = options.name("texture");
-        surface.texture2D.image = texture.empty() ? Texture{} : Texture::load2D(texture);
+    if (surface.shader.isCompute()) throw std::invalid_argument("Material requires a graphics shader");
+    for (const char* slot : {"texture", "normalMap", "metallicMap", "roughnessMap", "occlusionMap", "emissiveMap"}) {
+        auto& binding = materialSlot(surface, slot);
+        if (options.has(slot)) {
+            const auto path = options.name(slot);
+            binding.image = path.empty() ? Texture{} : Texture::load2D(path);
+        }
+        binding.sampling = sampling(options, binding.sampling);
     }
     surface.cubemap.image = options.get("cubemap", surface.cubemap.image, cubemap);
-    surface.texture2D.sampling = sampling(options, surface.texture2D.sampling);
     surface.cubemap.sampling = sampling(options, surface.cubemap.sampling);
     if (options.has("color")) surface.baseColor = options.vec("color").toGlm();
     if (options.has("ambient")) surface.ambientColor = options.vec("ambient").toGlm();
     if (options.has("diffuse")) surface.diffuseColor = options.vec("diffuse").toGlm();
     if (options.has("specular")) surface.specularColor = options.vec("specular").toGlm();
+    surface.metallic = options.scalar("metallic", surface.metallic);
+    surface.roughness = options.scalar("roughness", surface.roughness);
+    surface.ambientOcclusion = options.scalar("ambientOcclusion", surface.ambientOcclusion);
+    surface.normalScale = options.scalar("normalScale", surface.normalScale);
+    surface.emissiveStrength = options.scalar("emissiveStrength", surface.emissiveStrength);
+    if (options.has("emissiveColor")) surface.emissiveColor = options.vec("emissiveColor").toGlm();
+    if (surface.metallic < 0 || surface.metallic > 1 || surface.roughness < 0 || surface.roughness > 1 ||
+        surface.ambientOcclusion < 0 || surface.ambientOcclusion > 1)
+        throw std::invalid_argument("Metallic, roughness and ambient occlusion must be in [0,1]");
+    if (surface.normalScale < 0 || surface.emissiveStrength < 0 ||
+        glm::any(glm::lessThan(surface.emissiveColor, glm::vec3(0))))
+        throw std::invalid_argument("Emission and normal scale must be nonnegative");
     surface.shininess = options.scalar("shininess", surface.shininess);
     surface.opacity = options.scalar("opacity", surface.opacity);
     surface.castShadows = options.flag("castShadows", surface.castShadows);
@@ -219,23 +326,39 @@ void setSurface(Renderer& mesh, Bindings& scene, const Options& options, Materia
     mesh.material = std::move(surface);
 }
 
-int create(lua_State* lua, Bindings& scene)
+Renderer makeMesh(lua_State* lua, Bindings& scene)
 {
     if (!scene.window) throw std::logic_error("Create meshes in Start or Update");
-    if (lua_gettop(lua) == 1) lua_newtable(lua);
-    const Options options(lua, 2);
+    const bool defaults = lua_isnoneornil(lua, 2);
+    if (defaults) lua_newtable(lua);
+    const Options options(lua, defaults ? -1 : 2);
     auto mesh = geometry(text(lua, 1), options);
     mesh.transform = options.transform();
     mesh.uvRegion.scale = {options.scalar("repeatU", 1), options.scalar("repeatV", 1)};
     setSurface(mesh, scene, options);
+    return mesh;
+}
+
+int create(lua_State* lua, Bindings& scene)
+{
+    auto mesh = makeMesh(lua, scene);
     const auto id = scene.nextMesh++;
     scene.meshes.emplace(id, std::move(mesh));
     lua_pushinteger(lua, id);
     return 1;
 }
 
+// Negative IDs let object meshes share the existing renderer API without aliasing standalone IDs.
+GameObject& objectAt(Bindings& scene, lua_Integer id)
+{
+    const auto found = scene.objects.find(id);
+    if (found == scene.objects.end()) throw std::invalid_argument("Unknown or destroyed GameObject");
+    return found->second;
+}
+
 Renderer& meshAt(Bindings& scene, lua_Integer id)
 {
+    if (id < 0) return objectAt(scene, id).renderable();
     const auto found = scene.meshes.find(id);
     if (found == scene.meshes.end()) throw std::invalid_argument("Unknown or destroyed mesh");
     return found->second;
@@ -244,6 +367,106 @@ Renderer& meshAt(Bindings& scene, lua_Integer id)
 Renderer& meshAt(lua_State* lua, Bindings& scene)
 {
     return meshAt(scene, integer(lua, 1));
+}
+
+int createObject(lua_State* lua, Bindings& scene)
+{
+    const bool hasBody = !lua_isnoneornil(lua, 3);
+    if (!scene.window) throw std::logic_error("Create GameObjects in Start or Update");
+    const auto id = scene.nextObject--;
+    if (lua_isnoneornil(lua, 1)) {
+        if (!hasBody) throw std::invalid_argument("GameObject requires a renderable or physics body");
+        const Options options(lua, 3);
+        scene.objects.try_emplace(id, scene.physicsWorld, body(options), options.scalar("gravityFactor", 1));
+    } else {
+        auto mesh = makeMesh(lua, scene);
+        if (hasBody) {
+            const Options options(lua, 3);
+            const auto object = body(options, mesh.transform);
+            scene.objects.try_emplace(id, scene.physicsWorld, std::move(mesh), object, options.scalar("gravityFactor", 1));
+        } else {
+            scene.objects.try_emplace(id, std::move(mesh));
+        }
+    }
+    lua_pushinteger(lua, id);
+    return 1;
+}
+
+int destroyObject(lua_State* lua, Bindings& scene)
+{
+    lua_pushboolean(lua, scene.objects.erase(integer(lua, 1)) != 0);
+    return 1;
+}
+
+int objectRenderable(lua_State* lua, Bindings& scene)
+{
+    const auto id = integer(lua, 1);
+    if (objectAt(scene, id).hasRenderable()) lua_pushinteger(lua, id);
+    else lua_pushnil(lua);
+    return 1;
+}
+
+int objectBodyId(lua_State* lua, Bindings& scene)
+{
+    const auto& object = objectAt(scene, integer(lua, 1));
+    if (object.hasPhysics()) lua_pushinteger(lua, static_cast<lua_Integer>(object.bodyId()));
+    else lua_pushnil(lua);
+    return 1;
+}
+
+int objectVisible(lua_State* lua, Bindings& scene)
+{
+    objectAt(scene, integer(lua, 1)).setVisible(boolean(lua, 2));
+    return 0;
+}
+
+int objectTransform(lua_State* lua, Bindings& scene)
+{
+    const auto& pose = objectAt(scene, integer(lua, 1)).transform();
+    lua_createtable(lua, 0, 3);
+    pushVector(lua, pose.position);
+    lua_setfield(lua, -2, "position");
+    pushQuaternion(lua, pose.rotation);
+    lua_setfield(lua, -2, "quaternion");
+    pushVector(lua, pose.scale);
+    lua_setfield(lua, -2, "scale");
+    return 1;
+}
+
+int setObjectTransform(lua_State* lua, Bindings& scene)
+{
+    auto& object = objectAt(scene, integer(lua, 1));
+    object.setTransform(Options(lua, 2).transform(object.transform()));
+    return 0;
+}
+
+int setObjectPhysics(lua_State* lua, Bindings& scene)
+{
+    auto& object = objectAt(scene, integer(lua, 1));
+    if (lua_isnil(lua, 2)) {
+        object.removePhysics();
+    } else {
+        const Options options(lua, 2);
+        object.setPhysicsObject(scene.physicsWorld, body(options, object.transform()), options.scalar("gravityFactor", 1));
+    }
+    return 0;
+}
+
+// Forward single-body calls through the same validation and return conventions as Physics.
+template<Operation operation>
+int withBody(lua_State* lua, Bindings& scene)
+{
+    const auto id = objectAt(scene, integer(lua, 1)).bodyId();
+    lua_pushinteger(lua, static_cast<lua_Integer>(id));
+    lua_replace(lua, 1);
+    return operation(lua, scene);
+}
+
+int objectContact(lua_State* lua, Bindings& scene)
+{
+    const auto& first = objectAt(scene, integer(lua, 1));
+    lua_pushboolean(lua, first.hadContact(objectAt(scene, integer(lua, 2))));
+    return 1;
 }
 
 int shadowResolution(const Options& options, int fallback)
@@ -262,6 +485,10 @@ int setShadowBounds(lua_State* lua, Bindings& scene)
     if (maximum.x <= minimum.x || maximum.y <= minimum.y || maximum.z <= minimum.z)
         throw std::invalid_argument("Shadow bounds must have positive extents");
     const int resolution = shadowResolution(options, scene.lights.shadowResolution);
+    const auto budget = options.get<lua_Integer>("layerBudget", scene.lights.shadowLayerBudget, integer);
+    if (budget < 0 || budget > std::numeric_limits<int>::max())
+        throw std::invalid_argument("Shadow layer budget must be a nonnegative integer");
+    scene.lights.shadowLayerBudget = static_cast<int>(budget);
     scene.lights.shadowBounds = {minimum, maximum};
     scene.lights.shadowResolution = resolution;
     return 0;
@@ -374,8 +601,7 @@ int setSampling(lua_State* lua, Bindings& scene)
 {
     auto& surface = meshAt(lua, scene).material;
     const auto slot = text(lua, 2);
-    if (slot != "texture" && slot != "cubemap") throw std::invalid_argument("Expected texture or cubemap");
-    auto& binding = slot == "texture" ? surface.texture2D : surface.cubemap;
+    auto& binding = materialSlot(surface, slot);
     binding.sampling = sampling(Options(lua, 3), binding.sampling);
     return 0;
 }
@@ -394,10 +620,9 @@ int uvRegion(lua_State* lua, Bindings& scene)
 
 int textureSize(lua_State* lua, Bindings& scene)
 {
-    const auto& surface = meshAt(lua, scene).material;
+    auto& surface = meshAt(lua, scene).material;
     const auto slot = lua_isnoneornil(lua, 2) ? "texture" : text(lua, 2);
-    if (slot != "texture" && slot != "cubemap") throw std::invalid_argument("Expected texture or cubemap");
-    const auto& image = slot == "texture" ? surface.texture2D.image : surface.cubemap.image;
+    const auto& image = materialSlot(surface, slot).image;
     if (!image.valid()) {
         lua_pushnil(lua);
         return 1;
@@ -486,7 +711,7 @@ int addLight(lua_State* lua, Bindings& scene)
     const Light light = readLight({lua, 1});
     lua_pushinteger(lua, scene.lights.addLight(light));
     scene.useSceneLights = true;
-    Renderer::setDrawBufferScene(&scene.lights);
+    scene.lights.activate();
     return 1;
 }
 
@@ -500,7 +725,7 @@ int ambient(lua_State* lua, Bindings& scene)
 {
     scene.lights.ambientColor = vectorAt(lua, 1).toGlm();
     scene.useSceneLights = true;
-    Renderer::setDrawBufferScene(&scene.lights);
+    scene.lights.activate();
     return 0;
 }
 
@@ -574,6 +799,48 @@ int resetSettings(lua_State*, Bindings& scene)
     return 0;
 }
 
+int loadShader(lua_State* lua, Bindings& scene)
+{
+    current(scene);
+    scene.shaders.registerShader(text(lua, 1));
+    lua_pushvalue(lua, 1);
+    return 1;
+}
+
+int isCompute(lua_State* lua, Bindings& scene)
+{
+    current(scene);
+    lua_pushboolean(lua, scene.shaders.registerShader(text(lua, 1)).isCompute());
+    return 1;
+}
+
+int hasGeometry(lua_State* lua, Bindings& scene)
+{
+    current(scene);
+    lua_pushboolean(lua, scene.shaders.registerShader(text(lua, 1)).hasGeometry());
+    return 1;
+}
+
+int dispatchShader(lua_State* lua, Bindings& scene)
+{
+    current(scene);
+    const auto groupCount = [&](int index) {
+        const auto value = lua_isnoneornil(lua, index) ? 1 : integer(lua, index);
+        if (value <= 0 || value > std::numeric_limits<unsigned>::max())
+            throw std::invalid_argument("Compute group counts must be positive integers");
+        return static_cast<unsigned>(value);
+    };
+    const auto shader = scene.shaders.registerShader(text(lua, 1));
+    const auto values = shader.dispatch(readArray(lua, 2, number), groupCount(3), groupCount(4), groupCount(5));
+    lua_createtable(lua, static_cast<int>(values.size()), 0);
+    lua_Integer index = 1;
+    for (float value : values) {
+        lua_pushnumber(lua, value);
+        lua_rawseti(lua, -2, index++);
+    }
+    return 1;
+}
+
 int rotate(lua_State* lua, Bindings&)
 {
     pushVector(lua, Math::rotate(vectorAt(lua, 1), Math::fromEulerDegrees(vectorAt(lua, 2))));
@@ -588,6 +855,10 @@ void Bindings::install(lua_State* lua)
     static_assert(LUA_EXTRASPACE >= sizeof(Bindings*));
     *static_cast<Bindings**>(lua_getextraspace(lua)) = this;
     installEngine(lua);
+    const luaL_Reg shader[] = {
+        {"load", invoke<loadShader>}, {"isCompute", invoke<isCompute>},
+        {"hasGeometry", invoke<hasGeometry>}, {"dispatch", invoke<dispatchShader>}, {nullptr, nullptr}
+    };
     const luaL_Reg renderer[] = {
         {"create", invoke<create>}, {"destroy", invoke<destroy>}, {"draw", invoke<draw>},
         {"RegisterRenderable", invoke<registerRenderable>}, {"RemoveRenderable", invoke<removeRenderable>},
@@ -604,7 +875,24 @@ void Bindings::install(lua_State* lua)
         {"setSampling", invoke<setSampling>}, {"editLight", invoke<editLight>},
         {"setLighting", invoke<setLighting>}, {nullptr, nullptr}
     };
+    const luaL_Reg objects[] = {
+        {"create", invoke<createObject>}, {"destroy", invoke<destroyObject>},
+        {"renderable", invoke<objectRenderable>}, {"bodyId", invoke<objectBodyId>},
+        {"setVisible", invoke<objectVisible>}, {"setPhysicsObject", invoke<setObjectPhysics>},
+        {"getTransform", invoke<objectTransform>}, {"setTransform", invoke<setObjectTransform>},
+        {"setColor", invoke<setColor>}, {"updateMaterial", invoke<updateMaterial>},
+        {"bodyMotion", invoke<withBody<bodyMotion>>}, {"setVelocity", invoke<withBody<setVelocity>>},
+        {"setAngularVelocity", invoke<withBody<setAngularVelocity>>},
+        {"setFriction", invoke<withBody<setFriction>>}, {"resetBody", invoke<withBody<resetBody>>},
+        {"hadContact", invoke<objectContact>}, {nullptr, nullptr}
+    };
     const luaL_Reg physics[] = {
+        {"replaceBody", invoke<replaceBody>}, {"clear", invoke<clearPhysics>},
+        {"addBody", invoke<addBody>}, {"removeBody", invoke<removeBody>},
+        {"setAngularVelocity", invoke<setAngularVelocity>}, {"setFriction", invoke<setFriction>},
+        {"bodyMotion", invoke<bodyMotion>}, {"setVelocity", invoke<setVelocity>},
+        {"resetBody", invoke<resetBody>}, {"step", invoke<stepPhysics>},
+        {"hadContact", invoke<hadContact>},
         {"overlaps", invoke<overlaps>}, {"contact", invoke<contact>},
         {"testCollision", invoke<testCollision>}, {nullptr, nullptr}
     };
@@ -612,7 +900,9 @@ void Bindings::install(lua_State* lua)
         {"graphicsSettings", invoke<settings>}, {"setGraphicsSettings", invoke<setSettings>},
         {"resetGraphicsSettings", invoke<resetSettings>}, {nullptr, nullptr}
     };
+    installTable(lua, "Shader", shader);
     installTable(lua, "Renderer", renderer);
     installTable(lua, "Physics", physics);
+    installTable(lua, "GameObject", objects);
     installTable(lua, "Core", graphics);
 }

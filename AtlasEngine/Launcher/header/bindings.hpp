@@ -17,6 +17,7 @@ struct Bindings {
     bool drawing = false;
     bool useSceneLights = false;
     glm::vec4 background{0.55f, 0.72f, 0.88f, 1.0f};
+    PhysicsWorld physicsWorld;
     Viewer camera;
     SceneLighting lights;
     SceneShadows shadows;
@@ -24,6 +25,8 @@ struct Bindings {
     ShaderCompiler shaders;
     std::unordered_map<lua_Integer, Renderer> meshes;
     lua_Integer nextMesh = 1;
+    std::unordered_map<lua_Integer, GameObject> objects;
+    lua_Integer nextObject = -1;
 
     /** @brief Install globals before loading Main. The state borrows this scene until lua_close. */
     void install(lua_State* state);

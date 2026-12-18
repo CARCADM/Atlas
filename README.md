@@ -1,0 +1,164 @@
+# AtlasEngine
+
+AtlasEngine is a lightweight game engine shipped as a C++17 shared library for windowing, input, rendering, collision queries and physics simulation. Lua is the primary language for authoring scenes. A separate launcher embeds Lua and calls the same public library used by native C++ applications. The prebuilt kits have separate guides for [Lua](LuaDevelopment/api.md) and [C++](CDevelopment/api.md).
+
+## License
+
+The first-party engine source in `AtlasEngine/` is licensed under the **Mozilla Public License 2.0**. The Lua launcher source, kit packaging script and first-party development kit files are available under the **MIT License**. The kits ship the compiled engine under their MIT terms, with the engine source and SDK headers available under MPL 2.0. Vendored libraries and bundled dependencies carry their own notices. [MPL 2.0](LICENSE) · [C++ kit license](CDevelopment/LICENSE) · [Lua kit license](LuaDevelopment/LICENSE)
+
+> This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This notice applies to the first-party engine source, with the exceptions described above.
+
+## Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| [Engine/](AtlasEngine/Engine/) | Platform windows, OpenGL context lifetime, input and frame time, transforms and shared math |
+| [Renderer/](AtlasEngine/Renderer/) | Meshes, cameras, shaders, materials, lighting, textures and draw state |
+| [Gameplay/](AtlasEngine/Gameplay/) | GameObject ownership, component registration and access |
+| [Physics/](AtlasEngine/Physics/) | Jolt simulation, primitive intersections and pairwise collision responses |
+| [include/](AtlasEngine/include/) | Public umbrella header and DLL export declarations |
+| [Launcher/](AtlasEngine/Launcher/) | Lua VM host, script bindings and runtime installation |
+| [_dependencies/](AtlasEngine/_dependencies/) | Vendored SDL, GLAD, GLM, stb_image, Lua and Jolt |
+| [CMakeLists.txt](AtlasEngine/CMakeLists.txt) | Composes the modules into the DLL and installs the native SDK |
+
+Each module owns its source and headers. Renderer uses Engine for shared functionality and types. Physics uses the shared math types and is independent of rendering. SDL and OpenGL stay behind the library interfaces. The launcher links the installed SDK and builds Lua and luac from the same vendored Lua sources. Renderer behavior and scene assets are exercised by the two playgrounds in the development workspace.
+
+Follow the [architecture contract](AtlasEngine/architecture.md) for source changes. The renderer requires **OpenGL 4.3 core**. The vendored GLAD loader targets that version. Native clients must rebuild against the matching SDK when the public material or scene layout changes.
+
+## Test the local scenes
+
+Both development folders keep their test scenes in `project/`. From the repository root, use the following commands.
+
+~~~powershell
+.\CDevelopment\buildPlayground.bat
+.\CDevelopment\build\playground\Release\Playground.exe
+.\LuaDevelopment\Runtime\Launcher.exe LuaDevelopment\project
+~~~
+
+The default [C++ gallery](CDevelopment/project/lighting.cpp) and [Lua gallery](LuaDevelopment/project/assets/scripts/Lighting.lua) show 18 spheres. Roughness increases from left to right and metallic fraction increases from bottom to top. One shadowed directional light and 24 animated point lights illuminate the scene. Press **Space** to isolate the directional light. The same `roughness.atlas` compute kernel creates both roughness ramps. The `marker.atlas` geometry stage generates barycentric coordinates for the lamp outlines.
+
+For the earlier physics and input scene, launch the C++ executable with `--physics` or set `local physics = true` in [Main.lua](LuaDevelopment/project/Main.lua). Escape exits either scene.
+
+## Use the Lua development kit
+
+In [LuaDevelopment](LuaDevelopment/), run [setup.bat](LuaDevelopment/setup.bat) to install LuaLS if missing and open the SDK in VS Code. The workspace contains [tasks](LuaDevelopment/.vscode/tasks.json) for running the sample directly and packaging debug and release games. [AtlasLib.lua](LuaDevelopment/Definitions/AtlasLib.lua) supplies editor declarations. Keep it outside the game directory and update it alongside the launcher and [Lua API guide](LuaDevelopment/api.md#lua-api).
+
+The launcher owns the primary window and a list of secondary windows. It polls once per frame, starts on the primary window and presents each drawn target once. Lua sees integer IDs and plain tables. The bindings copy event and collision values. Meshes and secondary windows are released while the primary context still exists.
+
+### Lua lifecycle and bindings
+
+The host chooses `Main.luac` for a release or `Main.lua` for a source project. The entry chunk returns a configuration table containing window options and an ordered list of scripts. The launcher creates the window, invokes each `Start` once, then polls events and calls each `Update(dt)` in order. Resource creation belongs in those callbacks because the entry chunk runs before the window exists. Lua's module search checks the asset directory first and then the project root. Binding calls use the same native renderer and physics interfaces as C++ and translate C++ exceptions to Lua errors with tracebacks at the host boundary. The physics world advances when a script calls `Physics.step`. [Launcher implementation](AtlasEngine/Launcher/source/main.cpp) · [Binding implementation](AtlasEngine/Launcher/source/bindings.cpp)
+
+## GameObject lifecycle
+
+Gameplay links Renderer and Physics at the application layer. Engine owns the shared transform type. Physics receives only an output transform and a detachable link. Renderer draws registered meshes through the window presentation hook. The public entry point is [GameObject.hpp](AtlasEngine/Gameplay/header/GameObject.hpp), included by AtlasLib.hpp.
+
+A GameObject owns an optional mesh and the registration of an optional body. The renderer borrows a stable mesh address. Each PhysicsWorld owns its own body buffer and writes linked poses after a step or reset. A body replacement validates and creates a new solver body in a reserved slot before retiring the old one. The public body ID and output link survive replacement. Either the object or the world may be destroyed first. Removing a body clears its link and leaves the mesh at its last pose.
+
+Lua keeps GameObjects in the scene until explicit destruction or scene teardown. Object meshes share Renderer methods via borrowed IDs. Standalone mesh and physics APIs remain available for direct access. See the [Lua examples](LuaDevelopment/api.md#gameobjects) and [C++ examples](CDevelopment/api.md#gameobjects).
+
+## Physics
+
+Atlas exposes three levels of physics. The primitive checks are stateless geometry queries. `PhysicsObject::testCollision` computes a two-body response for the caller to apply. `PhysicsWorld` owns the live rigid-body simulation and updates registered transforms.
+
+### Primitive queries and pair responses
+
+Sphere tests compare squared distances. AABB pairs compare interval overlap, and oriented box pairs use separating axes from the box faces and edge cross products. Capsule tests treat each capsule as a line segment swept by a sphere. Segment-to-box checks first reject distant bounds and then compare the closest distance in box-local space. Segment-to-segment and point-to-segment distances cover capsule pairs and capsule–sphere pairs. Touching counts as overlap. The explicit response splits penetration correction by inverse mass and computes a normal velocity change only while the objects approach. The smaller of the two restitution values controls that rebound. [Pairwise response](AtlasEngine/Physics/source/PhysicsObject.cpp) · [Primitive implementation](AtlasEngine/Physics/source/Collisions.cpp)
+
+### Rigid-body simulation
+
+The engine vendors the library sources, build script and MIT license from Jolt Physics 5.3.0 in `_dependencies/JoltPhysics/`. CMake compiles Jolt statically as a private dependency of AtlasPhysics with the shared MSVC runtime. The SDK exposes Atlas value types and world-local IDs. The DLL initializes Jolt's allocator and type registry once. Each `PhysicsWorld` owns its own solver, collision layers, scratch allocator and single-threaded job system. Lua creates one world per scene.
+
+`Collisions.cpp` transforms Atlas primitives into centered boxes, spheres and capsules. A capsule rotates from the local Y axis onto the line between its cap centers. The world stores the center offset so snapshots and resets use the original Atlas transform origin. Jolt dispatches pair contacts. The analytical routines support inclusive touching, degenerate shapes and the ten standalone primitive checks. `PhysicsObject::testCollision` preserves the explicit two-body response for code that applies its own corrections.
+
+A mass of zero creates a static body. Dynamic bodies receive mass, restitution, friction, allowed motion axes, and initial linear and angular velocity. A world step requests one Jolt collision step per 1/120 second of elapsed time, rounded up, delegates integration and contact solving to Jolt, and then copies the latest poses into linked transforms. The contact query asks Jolt whether the two native bodies touched in the last simulation substep. [World implementation](AtlasEngine/Physics/source/PhysicsWorld.cpp)
+
+The physics playgrounds step a shared world once per update. Jolt handles angular motion and combines friction using the geometric mean. World-axis locks use the solver’s allowed degrees of freedom. AABBs lock all rotations. The snapshot applies the simulated rotation delta to the original object orientation and center offset, preserving local capsule and box alignment. The textured cube tumbles freely. The orange crate slides and spins around Y with X and Z locked. Press **Space** to replay or **G** to toggle crate friction between 0.8 and 0 and restart the comparison. See the [Lua guide](LuaDevelopment/api.md#lua-physics) and [C++ guide](CDevelopment/api.md#physics-world).
+
+## Build the engine and runtime
+
+From the repository root, run the all-in-one build with the Visual Studio 18 Community x64 C++ toolchain and its bundled CMake (3.20 or newer) and Ninja.
+
+~~~powershell
+.\AtlasEngine\buildRuntime.bat
+~~~
+
+The script runs buildAtlas.bat to build AtlasEngine.dll and install build/atlas-sdk/. It then builds the launcher and Lua compiler and installs build/runtime/ with the DLLs, licenses and runtime checksum manifest. Run buildAtlas.bat on its own when you only need the native SDK.
+
+Copy `AtlasEngine/build/runtime/` to `LuaDevelopment/Runtime/`. Copy `AtlasEngine/build/atlas-sdk/` to `CDevelopment/SDK/` and refresh the four Visual C++ runtime DLLs in `CDevelopment/Runtime/` from the same build. Include `Licenses/Jolt.txt` with both runtimes and redistributed games.
+
+Run `python -B AtlasEngine/packageDevelopment.py` from the repository root to rebuild both starter ZIPs. The script checks runtime hashes and matching engine DLLs. Each archive uses its kit’s `starter/project/` as the editable `project/` and includes its README, API guide, dependencies and licenses. The C++ archive includes a generic `build.bat`, CMake project, `src/` and `include/`. The Lua archive adds `assets/scripts/`, the launcher, packager, definitions and editor settings. Both include empty texture and shader folders. Example scenes, tests, build trees and caches stay in the repository. Test releases by extracting both into a fresh directory, renaming each workspace, then following the included API guide.
+
+Run packaging and binding tests from the LuaDevelopment directory on a Windows desktop. The tests open temporary windows and compare the LuaLS declarations against the live runtime.
+
+~~~powershell
+python -B -m unittest discover -s tests -v
+~~~
+
+## Frame and ownership model
+
+- **Startup.** On the main thread, the first `Window` creates the context, loads GLAD and enables depth testing. Later windows reuse that context. Selection changes the target and viewport. Viewer selection and graphics settings persist across windows. Atlas translates the public flags for resizing, borders, visibility, fullscreen and always-on-top into SDL window settings. Relative mouse mode and text input target a selected window.
+- **Poll once.** `EventBus::PollEvents()` ticks the shared clock, clears transient input, translates events and handles close requests. The bus stores events in arrival order. Per-type first, latest, count and next indices allow filtered traversal without copying payloads. Views and pointers expire on the next poll or reset.
+- **Update once.** Read input and advance the scene before drawing any window. Each window has separate input, and ID zero combines windows. Losing focus releases held inputs. The first frame has zero elapsed time.
+- **Draw per window.** `beginFrame()` skips unavailable targets, selects the window and clears color and depth. The window temporarily enables depth writes if necessary. Set the projection from framebuffer pixels, draw each visible mesh, then call `present()`. Immediate draws submit triangles on demand. Presentation draws visible GameObjects and manually registered meshes in registration order.
+- **Shutdown.** Declare windows before GPU resources. A renderer uniquely owns its buffers and vertex array. Shader and texture copies share GPU state until the last reference dies. A compiler also retains registered shaders. Release all of them before the last window destroys the context. `close()` hides and retires a window while C++ destruction frees its resources.
+
+### Input and math
+
+SDL key codes, buttons and window events are translated at the platform boundary. Input exposes down and up transitions for the current poll and a pressed state that persists until release or focus loss. Mouse motion accumulates within one poll. The wheel reports its direction for that poll. Polling advances a monotonic frame clock and makes the same elapsed time available to all windows in either float or double precision. [Event and input implementation](AtlasEngine/Engine/source/event.cpp) · [Clock and math implementation](AtlasEngine/Engine/source/util.cpp)
+
+Transforms store position and scale as vectors and rotation as a quaternion. The conversion functions explicitly map Euler angles in degrees to and from quaternions. The matrix path normalizes rotation and composes translation, rotation and scale. The active viewer supplies the inverse of its world transform and a caller-supplied projection matrix. The viewport helpers use the framebuffer aspect ratio to derive the orthographic bounds. [Transform implementation](AtlasEngine/Engine/source/transform.cpp)
+
+## Following a draw
+
+The DrawBuffer prepares one depth texture array per active scene. Directional lights use orthographic projections fitted to the scene bounds. Spotlights use their outer cone and range. Point lights and spotlights with half angles of 85° or more use six overlapping perspective views. Each participating light shades only its own direct contribution. The built-in shader chooses a face from the light-relative offset when needed, projects the receiver into the depth layer, and averages neighboring depth comparisons. Projected screen-space position derivatives compensate for the receiver's slope. Each light controls depth bias, filter radius and shadow strength.
+
+Both light shadow flags gate participation. Materials independently control casting and receiving. A change to one projection refreshes its layers. Caster changes or array resizing invalidate all layers. Camera movement and filter changes reuse existing depth. Both physics playgrounds register the falling cube and textured floor. Press **Space** to repeat the drop and **1**, **2**, or **3** to toggle each light. See the [C++ shadow API](CDevelopment/api.md#scene-shadows) and [Lua shadow API](LuaDevelopment/api.md#scene-shadows).
+
+Renderer owns a static draw buffer of borrowed meshes. A private Engine callback draws them at the end of a drawable window's frame, before the buffer swap. Both the native application and the Lua launcher use this same path through `Window::present()`.
+
+### Geometry and visibility
+
+The mesh constructor validates triangle indices and uploads interleaved position, normal and UV data at attribute locations 0, 1 and 2. Missing normals come from accumulated triangle cross products. Missing UVs come from the XY bounds for 2D or the two widest axes for 3D. Primitive factories supply UVs directly and duplicate vertices across hard edges and UV seams.
+
+`Mesh::face` builds a fan from ordered corners. List corners counterclockwise as viewed from outside so the face normal and default winding agree. The triangle and rectangle each have one side facing +Z. Both use the same rasterizer state as 3D meshes. Culling depends on projected vertex order, independent of UVs, normals and the choice of lighting shader.
+
+The model matrix applies scale, rotation and translation in that order. A viewer contributes `projection * inverse(viewer.transform.matrix())`. Shaders using `normalMatrix` receive the inverse transpose of the model's linear part. A singular scale cannot supply this matrix.
+
+### Surface and shader state
+
+[Shader](AtlasEngine/Renderer/header/shader.hpp) is the managed program type. [shader.cpp](AtlasEngine/Renderer/source/shader.cpp) parses a vertex and fragment pair with optional triangle-input geometry, or a single compute stage. It preserves stage line numbers and checks active graphics uniforms against expected types. A `ShaderCompiler` caches programs by resolved path. Built-ins use weak references so unused programs can expire. Materials select graphics programs independently. Dispatch binds a temporary float buffer at index 1, issues the compute groups and waits for readback. Keep dispatch outside hot loops when possible.
+
+The built-in 3D path uses a metallic-roughness Cook–Torrance model, GGX, Smith visibility and Schlick Fresnel. It supports base color, tangent-space normals, metallic, roughness, occlusion and emission maps. Shading and point/spot distance falloff operate in linear space. Reinhard tone mapping and sRGB encoding finish each lit draw. Ambient light is an approximation. The built-in 2D shader stays unlit. Update uniform validation, binding code, Lua definitions and both API guides when adding material fields.
+
+[renderer.cpp](AtlasEngine/Renderer/source/renderer.cpp) packs a scene once per buffered presentation. Immediate draws recheck mutable light values. Each scene caches its previous records and storage buffer. An unchanged byte sequence skips the upload. Keep `LightRecord` aligned with the std430 `AtlasLights` layout in the [shader contract](CDevelopment/api.md#shader-contract). Binding 0 holds one 144-byte record per light. `sceneLightCount` controls iteration, including empty and fallback draws. The hardware block size limits scene capacity. GLSL 330 assets using the original uniform arrays receive their bounded subset.
+
+Shadow metadata travels in the same records. The separate `shadowLayerBudget` defaults to 96 faces and is capped by the device limit. Lights that cannot fit remain active without shadows. The shadow receiver flag is per draw so switching materials does not change the rest of the scene.
+
+`Texture::load2D` decodes RGBA pixels, reverses rows to match bottom-left UVs, uploads level zero and generates the mip chain. Cubemaps preserve native face orientation. Decoded memory is released after upload. Materials own sampling choices and image references. Each texture binding selects wrap modes, minification and magnification filters, and a mipmap filter. The shader transforms UVs by the mesh's offset and scale to select a region of a shared image. Renderers own the UV region, so two objects can use different parts of one image.
+
+During a draw the renderer assigns separate sampler units to the 2D image and cubemap, applies material sampling and restores prior bindings afterward. The built-ins multiply the sampled colors. Images containing alpha below full opacity or a material opacity below one enable straight-alpha blending and suspend depth writes for that draw. `ScopedTransparency` restores the previous settings. Draw opaque objects first and sort transparent objects back to front in the scene.
+
+### Asset resolution and graphics settings
+
+The native asset resolver normalizes path separators and resolves paths beneath the configured root. It rejects absolute paths and paths that escape the root. Shader and image loading share that policy. The Lua host sets the root to the project's `assets/` directory at startup. [Asset resolver](AtlasEngine/Renderer/source/assets.cpp)
+
+The `Core` interface owns the persistent culling, winding, depth and rasterization settings. The window applies the target viewport in framebuffer pixels. Shadow passes temporarily override state and restore it on exit. Swapping render targets keeps the same context resources and graphics settings. [Graphics settings](AtlasEngine/Renderer/source/core.cpp) · [Window implementation](AtlasEngine/Engine/source/window.cpp)
+
+## How packaging works
+
+The Lua packager validates the selected project and the checksums of the launcher and its dependencies. It walks source and asset paths, checks for output path collisions, and builds into a staging directory. Release builds compile each script with the bundled Lua compiler and check the resulting bytecode header. Debug builds use the compiler to check syntax and keep Lua source. It copies assets and the checked native runtime, validates the staged output, then publishes the game directory and optional ZIP. The development ZIP builder assembles its two starter kits separately from an explicit file list. [Lua packager](LuaDevelopment/packager.py) · [Development ZIP builder](AtlasEngine/packageDevelopment.py)
+
+## Diagnosing a change
+
+| Symptom | First check |
+| --- | --- |
+| Old scene or no F/C hints in the title | Check the last successful build's printed path and the executable selected in VS Code. |
+| The image is missing or tinted | Use the built-in 2D material, white base color and a full UV region. Check that a later material assignment did not clear the image. Custom shaders must sample it explicitly. |
+| Shapes disappear after a transform | Disable culling temporarily, then inspect winding, mirrored scale and camera direction. Check the projection's near and far planes. |
+| Transparent surfaces hide one another incorrectly | Check draw order, depth settings and alpha. The renderer does no scene sorting. |
+| An error appears only briefly | Launch from PowerShell to retain the filename, shader stage or driver log printed by `main`. |
+
+In the physics scene, repeat the F/C sequence, resize the window, switch materials and inspect the moving cube. This checks the same texture through both built-in shaders and exercises state changes between adjacent draws.

@@ -29,6 +29,14 @@ public:
     Transform transform;
     /** @brief World-space linear velocity in scene units per second. Ignored for zero mass. */
     Vector velocity;
+    /** @brief World-space spin in radians per second. PhysicsWorld applies the axis locks below. */
+    Vector angularVelocity;
+    /** @brief Finite nonnegative contact friction. Zero makes the surface frictionless. */
+    float friction = 0.5f;
+    /** @brief Disable rotation around individual world axes at registration. AABBs always lock all axes. */
+    bool lockRotationX = false;
+    bool lockRotationY = false;
+    bool lockRotationZ = false;
 
     [[nodiscard]] float mass() const noexcept { return mass_; }
     [[nodiscard]] double inverseMass() const noexcept { return inverseMass_; }

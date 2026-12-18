@@ -3,6 +3,7 @@
 #include "atlas_export.hpp"
 
 #include "light.hpp"
+#include "shader.hpp"
 #include "transform.hpp"
 #include "texture.hpp"
 #include <cstddef>
@@ -10,7 +11,6 @@
 #include <vector>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 // CPU-side viewpoint. The first Viewer becomes active automatically.
@@ -53,37 +53,6 @@ public:
 /** @brief Choose the default material/shader for a custom mesh. */
 enum class RenderType { TwoD, ThreeD };
 
-/** @brief Copyable managed shader; no native handle is exposed. Last owner must die before the last Window. */
-class Shader {
-public:
-    /** @brief Empty shader selects a renderer's built-in fallback. */
-    Shader() = default;
-    /** @brief Whether this object references a compiled program. */
-    bool valid() const noexcept { return static_cast<bool>(state_); }
-private:
-    struct State;
-    std::shared_ptr<State> state_;
-    explicit Shader(std::shared_ptr<State> state) : state_(std::move(state)) {}
-    friend class ShaderCompiler;
-    friend class Renderer;
-    friend class DirectionalShadowMap;
-};
-
-/** @brief Load .atlas shaders relative to the asset root. Requires a current Window context. */
-class ShaderCompiler {
-public:
-    /** @brief Register/cache an asset-relative path. Errors include filename, stage, and driver log where applicable. */
-    ATLAS_API Shader registerShader(const std::string& filename);
-    /** @brief Shared built-in unlit 2D shader. */
-    static ATLAS_API Shader builtin2D();
-    /** @brief Shared built-in 3D shader with directional, point and spot lighting. */
-    static ATLAS_API Shader builtin3D();
-private:
-    friend class DirectionalShadowMap;
-    static Shader compile(const std::string& vertex, const std::string& fragment, const std::string& label);
-    std::unordered_map<std::string, Shader> shaders_;
-};
-
 /** @brief Copyable per-object surface properties; assign or edit at runtime. Empty shader uses the mesh's dimensional default. */
 struct Material {
     /** @brief Managed surface shader; empty selects the mesh's dimensional default. */
@@ -94,9 +63,9 @@ struct Material {
     glm::vec3 ambientColor{0.2f};
     /** @brief RGB diffuse reflectance used by the built-in 3D shader. */
     glm::vec3 diffuseColor{1.0f};
-    /** @brief RGB specular highlight reflectance used by the built-in 3D shader. */
+    /** @brief Legacy specular reflectance for custom shaders. */
     glm::vec3 specularColor{0.35f};
-    /** @brief Finite specular exponent >= 1; larger values give tighter highlights. */
+    /** @brief Legacy specular exponent >= 1 for custom shaders. */
     float shininess = 32.0f;
     /** @brief Alpha in [0,1]; values below one enable blending during this draw. */
     float opacity = 1.0f;
@@ -108,6 +77,19 @@ struct Material {
     bool castShadows = true;
     /** @brief Apply scene shadows when drawing this 3D mesh with a compatible shader. */
     bool receiveShadows = true;
+    /** @brief Metallic fraction, perceptual roughness and ambient occlusion in [0,1]. */
+    float metallic = 0.0f;
+    float roughness = 0.5f;
+    float ambientOcclusion = 1.0f;
+    /** @brief Linear RGB emission and nonnegative radiance multiplier. */
+    glm::vec3 emissiveColor{0.0f};
+    float emissiveStrength = 1.0f;
+    /** @brief Nonnegative tangent-space normal map XY multiplier. */
+    float normalScale = 1.0f;
+    /** @brief Linear tangent-space normals (+Y) and red-channel scalar maps. */
+    TextureBinding normalMap, metallicMap, roughnessMap, occlusionMap;
+    /** @brief sRGB image multiplied by emissiveColor and emissiveStrength. */
+    TextureBinding emissiveMap;
 };
 
 /** @brief Renderable UV transform. Select a sprite region with offset and scale in normalized coordinates. */
@@ -160,7 +142,7 @@ private:
 /** @brief Shared shadow preparation for directional, point and spot lights. */
 using SceneShadows = DirectionalShadowMap;
 
-/** @brief Own an indexed triangle mesh and its material. Requires a current OpenGL 3.3 context; destroy before the last Window. */
+/** @brief Own an indexed triangle mesh and its material. Requires a current OpenGL 4.3 context; destroy before the last Window. */
 class Renderer {
 public:
     /** @brief Upload indexed triangles. Optional normals and UVs must match the point count. Omitted attributes are generated. */
@@ -217,7 +199,7 @@ public:
     Material material;
     /** @brief Per-object directional fallback for draws without a SceneLighting argument. */
     Lighting lighting;
-    /** @brief Restore the default material and shader, clearing both image slots. Mesh UVs are preserved. */
+    /** @brief Restore the default material and shader, clearing all image slots. Mesh UVs are preserved. */
     ATLAS_API void resetMaterial();
     /** @brief Return the dimensional default chosen when this mesh was created. */
     RenderType renderType() const noexcept { return type_; }
@@ -257,7 +239,9 @@ private:
     static void drawRegistered();
     bool castsShadow() const noexcept;
     void drawWithLighting(const SceneLighting* scene, const glm::mat4& viewProjection,
-                          const glm::vec3& cameraPosition, const DirectionalShadowMap* shadows = nullptr) const;
+                          const glm::vec3& cameraPosition, const DirectionalShadowMap* shadows = nullptr,
+                          bool lightsPrepared = false) const;
+    static void prepareSceneLights(const SceneLighting& scene, const DirectionalShadowMap* shadows);
     void uploadSceneLighting(const Shader::State& shader, const SceneLighting* scene) const;
     void release() noexcept;
     unsigned int vao_ = 0, vbo_ = 0, ebo_ = 0;

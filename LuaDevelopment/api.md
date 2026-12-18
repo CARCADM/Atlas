@@ -1,10 +1,10 @@
 # AtlasEngine Lua API
 
-LuaDevelopment includes the Lua 5.4 launcher, the packager and VS Code support. The launcher binds the same native library as the C++ playground. Edit [project/Main.lua](project/Main.lua) and [the example scene](project/assets/scripts/Playground.lua) to get started.
+Lua is the primary scene-authoring language for AtlasEngine. The kit includes the Lua 5.4 launcher, packager and optional VS Code support. Start in [project/Main.lua](project/Main.lua). The release starter opens an empty window.
 
 ## Start a workspace
 
-1. Extract the whole kit to a writable directory on Windows x64. Running the scene requires an OpenGL 3.3 core driver. Packaging also requires Python 3.10+ on PATH.
+1. Extract the whole kit to a writable directory on Windows x64. Running the scene requires an OpenGL 4.3 core driver. Packaging also requires Python 3.10+ on PATH.
 2. With VS Code installed, run [setup.bat](setup.bat). It checks for the LuaLS extension (`sumneko.lua`), installs it from Marketplace if missing and opens the kit folder. First-time installation needs internet access. `setup.bat --no-open` performs the same checks without opening a window.
 3. Keep the **kit root** open in VS Code so the workspace tasks, module paths and [AtlasLib.lua](Definitions/AtlasLib.lua) definitions are active. In a Lua file, type `Renderer.` or press Ctrl+Space inside `Input.GetDown("")`. Hover over a call for its signature and help.
 4. Open the command palette and choose **Tasks → Run Task**. Pick **Atlas: Run Lua scene** to play directly from source. Press Escape to exit.
@@ -23,7 +23,12 @@ LuaDevelopment/
     project/
         Main.lua
         assets/
+            scripts/
+            shaders/
+            textures/
 ```
+
+These subfolders are suggestions. Put your own files anywhere under `assets/` and reference their paths from that root. Examples using images assume you supply them.
 
 Settings are local to the workspace. Keep definitions outside `project/` and never import them in game code. The launcher provides the functions at runtime.
 
@@ -37,22 +42,20 @@ python packager.py project --zip
 
 Release builds compile Lua to stripped bytecode. Add `--debug` to preserve Lua source, `--name "My Game"` to rename the executable or `--overwrite` to replace an existing build. Ship the whole output folder or its ZIP. The game runs without Python or VS Code.
 
-The supplied launcher and native example share the same renderer, physics and input implementation. The Lua scene shows a fly camera, lighting, culling, a textured bouncing cube and capsule collision. [Lua entry point](project/Main.lua) · [Lua scene](project/assets/scripts/Playground.lua)
+The launcher and C++ SDK use the same renderer, physics and input code. Lua uses IDs and tables where C++ uses typed objects and references.
 
 | Task | Lua scene | Native C++ scene |
 | --- | --- | --- |
 | Frame lifecycle | Start() initializes the scene and Update(dt) draws after the launcher clears. | Create a Window, poll EventBus, call beginFrame(), draw, then present(). |
-| Mesh ownership | Renderer.create("cube") returns an ID. Use Renderer.draw(id) and optionally Renderer.destroy(id). | Renderer::cube() returns an owning C++ object. Call mesh.draw() while the window and graphics context are alive. |
+| GameObjects | GameObject.create returns a scene-owned ID. GameObject.destroy releases it. | A GameObject owns its components until destruction. |
 | Transforms | Use tables with position, Euler rotation in degrees and scale. | Edit a Transform and convert Euler angles with Math::fromEulerDegrees(). |
 | Materials and assets | Set texture and shader paths on Renderer.create or Renderer.material. | Use Texture::load2D and ShaderCompiler::registerShader, then assign them to mesh.material. |
 | Input | Input.GetPressed("W") reads the launcher window. | Input::GetPressed(KeyCode::W, window.id()) can select a window. |
-| Physics | Physics.testCollision(a, b) queries body tables. | PhysicsObject::testCollision(other) queries typed objects. Apply the returned corrections in either language. |
-
-Controls include right mouse drag to look, WASD to move, the wheel to adjust speed, Space to reset the cube, 1 through 3 to toggle lights, F to flip the panels, C for culling, M to switch materials, arrow keys to move the triangle, and Escape to close.
+| Physics | Physics.addBody registers tables for Physics.step. Physics.testCollision queries a pair. | PhysicsWorld stores PhysicsObject copies for step(). PhysicsObject::testCollision queries a pair. |
 
 ## Lua API
 
-Lua uses the launcher's window and frame loop. Use the [C++ kit](../CDevelopment/api.md) for manual event polling and buffer swaps, standalone native resources, or draw calls that take explicit view-projection matrices and a caller-owned light collection. The Lua setters below work with launcher-owned meshes and lights.
+Lua uses the launcher's window and frame loop. Use the separate C++ kit for manual event polling and buffer swaps, standalone native resources, or draw calls that take explicit view-projection matrices and a caller-owned light collection. The Lua setters below work with launcher-owned meshes and lights.
 
 ### Lua First scene
 
@@ -65,7 +68,7 @@ local angle = 0
 
 function scene.Start()
     Renderer.background({0.075, 0.115, 0.17})
-    cube = Renderer.create("cube", {texture = "TextTexture.jpg"})
+    cube = GameObject.create("cube", {color = {0.8, 0.35, 0.15}, metallic = 0.6, roughness = 0.35})
 end
 
 function scene.Update(dt)
@@ -75,7 +78,7 @@ function scene.Update(dt)
     end
     angle = angle + 30 * dt
     Renderer.camera({position = {0, 0, 4}})
-    Renderer.draw(cube, {rotation = {15, angle, 0}})
+    GameObject.setTransform(cube, {rotation = {15, angle, 0}})
 end
 
 return {
@@ -85,6 +88,50 @@ return {
 ```
 
 One Lua state runs every `Start()` before the first frame. Create GPU resources in `Start` or later, after the launcher creates the window. Each frame the launcher polls input, clears the window, calls `Update(dt)` in script order and presents once. Time is in seconds. Minimized windows still update and skip drawing. Native errors become Lua errors. Use `pcall` to handle an expected failure.
+
+### GameObjects
+
+Use `GameObject.create(kind, meshOptions, bodyOptions)` in Start or Update. The scene registers the mesh and body automatically. The mesh uses the [Renderer options](#lua-renderer) and the body uses [Physics options](#lua-physics). Body transform fields override matching mesh fields. Use matching local dimensions. A unit cube and the default box both have side length 1.
+
+```lua
+local crate, ground
+
+function scene.Start()
+    ground = GameObject.create("cube", {scale={10,1,10}, position={0,-0.5,0}},
+                               {shape="aabb", mass=0})
+    crate = GameObject.create("cube", {color={1,0.5,0.1}},
+                              {shape="obb", position={0,2,0}, friction=0.7})
+    GameObject.setAngularVelocity(crate, {0,2,0})
+end
+
+function scene.Update(dt)
+    Renderer.camera({position={0,1,6}})
+    Physics.step(math.min(dt, 0.1))
+    if GameObject.hadContact(crate, ground) then
+        GameObject.setColor(crate, {0,1,0})
+    end
+end
+```
+
+Step the scene once per update, including when several scripts or windows share it. Each step updates linked positions and rotations. The launcher draws visible objects at presentation. A separate draw call would draw the same mesh twice.
+
+- Use `GameObject.create("triangle")` for a visual or `GameObject.create(nil, nil, {shape="sphere"})` for an invisible body.
+- `GameObject.getTransform(id)` returns position, quaternion and scale in a table. `GameObject.setTransform(id, changes)` patches selected fields. On a body this rebuilds the collider, preserving velocity and gravity. Use velocity for continuous movement.
+- `GameObject.setVisible(id, false)` hides a mesh while physics continues. Use true to restore drawing, including after a draw buffer purge. `setColor` and `updateMaterial` edit its surface.
+- `GameObject.bodyMotion`, `setVelocity`, `setAngularVelocity`, `setFriction`, `resetBody` and `hadContact` use the same conventions as Physics and take object IDs.
+- `GameObject.setPhysicsObject(id, options)` attaches or replaces the body. Omitted transform fields inherit the current pose. Other fields use creation defaults. Pass nil to detach physics.
+- `GameObject.destroy(id)` releases both components and returns false for a stale ID. The launcher releases surviving objects at scene shutdown.
+
+For direct access, borrow the component IDs. A missing component returns nil. Destroy the owner with `GameObject.destroy`.
+
+```lua
+local mesh = GameObject.renderable(crate)
+local body = GameObject.bodyId(crate)
+Renderer.updateMaterial(mesh, {castShadows=false})
+Physics.setFriction(body, 0.3)
+```
+
+Direct mesh pose changes last until the next simulation write. `Physics.replaceBody(body, options)` takes a complete description and preserves the ID. `Physics.removeBody(body)` detaches one body. `Physics.clear()` removes all bodies, including standalone ones. Affected meshes keep their last pose.
 
 ### Lua windows and events
 
@@ -140,7 +187,7 @@ Use three-number arrays for positions, scales, Euler angles in degrees and RGB c
 | `Renderer.setColor(id, rgb)` | Set the base color without drawing or changing other material fields. RGB components must be finite and nonnegative. |
 | `Renderer.updateMaterial(id, changes)` | Apply only the supplied material fields. Omitted textures and shader stay attached. |
 | `Renderer.updateTransform(id, changes)` | Apply only the supplied position, rotation or scale. `setTransform` replaces the entire transform. |
-| `Renderer.setSampling(id, slot, changes)` | Edit sampling for `"texture"` or `"cubemap"` without reloading the image. |
+| `Renderer.setSampling(id, slot, changes)` | Edit sampling for `"texture"`, `"cubemap"` or any PBR map without reloading it. |
 | `Renderer.setLighting(id, changes)` | Edit the mesh's fallback directional lighting using `direction`, `color` or `ambient`. Direction is the world-space direction in which light travels. |
 | `Renderer.destroy(id)` | Release a mesh early. Returns false for a missing ID. The scene owns remaining meshes until shutdown. |
 | `Renderer.camera(transform)` | Set the active camera. Perspective `fov` defaults to 45 vertical degrees. Set `halfExtent` for orthographic projection. `near` and `far` default to 0.1 and 100. Reapply after resizes. |
@@ -186,22 +233,135 @@ local panel = Renderer.create("mesh", {
     points = {{-1, -1, 0}, {1, -1, 0}, {0, 1, 0}},
     indices = {1, 2, 3},
     texCoords = {{0, 0}, {1, 0}, {0.5, 1}},
-    texture = "TextTexture.jpg", minFilter = "linear", magFilter = "nearest"
+    texture = "textures/brick.jpg", minFilter = "linear", magFilter = "nearest"
 })
 Renderer.uvRegion(panel, {0, 0}, {0.5, 1})  -- Left half of the image.
 ```
 
 Material fields include `color`, `ambient`, `diffuse`, `specular`, `shininess`, `opacity`, `texture` (2D), `cubemap` and `shader`. A cubemap table supplies six equally sized square image paths named `positiveX`, `negativeX`, `positiveY`, `negativeY`, `positiveZ` and `negativeZ`. `Renderer.textureSize(id, "cubemap")` returns width, height and mip count or `nil` for an empty slot. Omit the slot for the 2D texture.
 
-`wrap` sets all axes to `"clamp"`, `"repeat"` or `"mirror"`. Override individual axes with `wrapU`, `wrapV` or `wrapW`. `minFilter` and `magFilter` accept `"linear"` or `"nearest"`. `mipmap` also accepts `"disabled"`. Sampling passed to `material` or `updateMaterial` applies to both slots. Use `setSampling` to configure them independently. In `updateMaterial`, pass `texture = ""` or `cubemap = false` to clear that image slot, or `shader = ""` to use the built-in shader. UV regions use a normalized bottom-left offset and scale, independent of the material. The kit includes an [example shader](project/assets/shaders/example.atlas).
+`wrap` sets all axes to `"clamp"`, `"repeat"` or `"mirror"`. Override individual axes with `wrapU`, `wrapV` or `wrapW`. `minFilter` and `magFilter` accept `"linear"` or `"nearest"`. `mipmap` also accepts `"disabled"`. Sampling passed to `material` or `updateMaterial` applies to all slots. Use `setSampling` to configure them independently. In `updateMaterial`, pass `texture = ""` or `cubemap = false` to clear that image slot, or `shader = ""` to use the built-in shader. UV regions use a normalized bottom-left offset and scale, independent of the material.
 
 `Core.graphicsSettings()` returns a snapshot. `Core.setGraphicsSettings({rasterMode = "wireframe"})` changes only the specified fields. Other options include `"fill"`, `frontFace` (`"ccw"` or `"cw"`), `depthComparison` (`"less"` or `"lessEqual"`), and the booleans `depthTest`, `depthWrite` and `backfaceCulling`. These affect every window. Disabling depth or reversing face winding can hide objects or make draw order visible. `Core.resetGraphicsSettings()` restores defaults.
 
+#### Physically based materials
+
+The built-in 3D shader uses a metallic-roughness Cook–Torrance model with GGX microfacets, Smith masking and Schlick Fresnel. Point and spot lights use inverse-square attenuation with a smooth cutoff at their range. Revisit brightness values from older scenes. Lighting uses linear RGB, followed by Reinhard tone mapping and sRGB output. The unlit 2D shader still multiplies the image by the tint.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `metallic` | 0 | 0 for a dielectric, 1 for a metal whose reflection is tinted by base color |
+| `roughness` | 0.5 | 0 for polished, 1 for matte. Shading uses a minimum of 0.045 for numerical stability. |
+| `ambientOcclusion` | 1 | Ambient visibility. Zero blocks the ambient term only. |
+| `normalScale` | 1 | Nonnegative strength of tangent-space XY perturbations |
+| `emissiveColor`, `emissiveStrength` | Black, 1 | Linear RGB times a nonnegative multiplier. Emission brightens the surface itself. |
+| `normalMap` | Empty | Linear RGB tangent-space normals, +Y up. Provide nondegenerate UVs. |
+| `metallicMap`, `roughnessMap`, `occlusionMap` | Empty | Red channel of each linear image multiplies its matching scalar |
+| `emissiveMap` | Empty | sRGB image multiplied by emission color and strength |
+
+Keep the first three scalars in [0, 1]. Use white emission or metallic 1 to get the full effect of the corresponding map. Base color images are sRGB. Use linear RGB values for numeric tints. Each map uses the mesh UV region. Ambient light is a simple scene color. Environment reflections, indirect bounces and bloom are outside this model.
+
+```lua
+local ball = GameObject.create("cube", {color = {1, 0.52, 0.18}, metallic = 1, roughness = 0.24})
+GameObject.updateMaterial(ball, {roughness = 0.7, normalMap = "textures/normal.png"})
+Renderer.setSampling(GameObject.renderable(ball), "normalMap", {wrap = "repeat"})
+```
+
+Each map accepts an asset-relative path. Set its field to `""` to clear it. `Renderer.textureSize` and `Renderer.setSampling` accept all map names. The old `specular` and `shininess` values remain available for custom shaders. Use `metallic` and `roughness` for the built-in shader.
+
+#### Shader programs
+
+A graphics `.atlas` file needs exactly one `#stage vertex` and one `#stage fragment`. Add one optional `#stage geometry` using `layout(triangles) in;`. A compute file contains only `#stage compute`. Use each marker on its own line. Each section has its own GLSL source and version directive. Blank lines and `//` comments may precede the first stage. Existing GLSL 330 graphics shaders still work. Use GLSL 430 for compute and shader storage. Errors identify the asset and the offending section or link step.
+
+Save this graphics program as `assets/shaders/example.atlas`. The middle stage forwards one triangle. Remove that entire stage for a two-stage program with the same output.
+
+```glsl
+#stage vertex
+#version 430 core
+layout(location = 0) in vec3 position;
+uniform mat4 model, viewProjection;
+void main() {
+    gl_Position = viewProjection * model * vec4(position, 1.0);
+}
+
+#stage geometry
+#version 430 core
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 3) out;
+void main() {
+    for (int i = 0; i < 3; ++i) {
+        gl_Position = gl_in[i].gl_Position;
+        EmitVertex();
+    }
+    EndPrimitive();
+}
+
+#stage fragment
+#version 430 core
+struct Material { vec3 baseColor; };
+uniform Material material;
+out vec4 fragmentColor;
+void main() {
+    fragmentColor = vec4(material.baseColor, 1.0);
+}
+```
+
+Save this compute example as `assets/shaders/double.atlas`.
+
+```glsl
+#stage compute
+#version 430 core
+layout(local_size_x = 8) in;
+layout(std430, binding = 1) buffer Data { float values[]; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i < values.length()) values[i] *= 2.0;
+}
+```
+
+Dispatch takes a nonempty array of floats and optional **workgroup counts** X, Y, Z, each defaulting to 1. One group above runs eight invocations. For larger arrays round the group count up and guard the last group. Keep accesses in bounds and use only the provided buffer. Dispatch waits for GPU readback and returns a fresh array. Prefer setup or occasional batch work over per-object dispatches. Only graphics programs can be assigned to materials. Create a window before loading programs.
+
+```lua
+local program = Shader.load("shaders/example.atlas")
+assert(Shader.hasGeometry(program))
+local panel = GameObject.create("rectangle", {shader = program, color = {1, 0.4, 0.2}})
+
+local kernel = Shader.load("shaders/double.atlas")
+assert(Shader.isCompute(kernel))
+local values = Shader.dispatch(kernel, {1, 2, 3})  -- {2, 4, 6}
+```
+
+In `Start` or `Update`, `Shader.load(path)` compiles and caches an asset and returns its path. The other methods also accept paths directly. Use `Shader.hasGeometry(path)` to inspect a graphics shader and `GameObject.updateMaterial(id, {shader = path})` to select it per object. Call `pcall(Shader.load, path)` to handle failures.
+
+Graphics stages receive position, normal and UV attributes at locations 0, 1 and 2. Use `uniform mat4 model, viewProjection;` and `uniform mat3 normalMatrix;`. For a tint declare `struct Material { vec3 baseColor; };` and `uniform Material material;`. The numeric PBR fields above have the same names under `material` in GLSL. Maps are top-level sampler2D uniforms with matching presence flags such as `hasNormalMap`.
+
 #### Lights
+
+The renderer uploads one shader storage buffer per scene. Each record is 144 bytes. The GPU's maximum shader storage block size limits the count and an oversized scene fails on draw. Every additional light adds shading work. Turn off shadows on decorative lights.
+
+Custom GLSL 430 graphics shaders can read the same data. Keep the block name, layout and field order exactly as shown.
+
+```glsl
+struct AtlasLight {
+    vec4 positionType;    // xyz position, w directional 0, point 1, spot 2
+    vec4 directionRange;  // xyz travel direction, w range
+    vec4 colorIntensity;  // rgb linear color, w intensity
+    vec4 spotCosines;     // xy inner and outer cosine
+    vec4 shadowSettings;  // signed layer, strength, depth bias, filter radius
+    mat4 shadowMatrix;
+};
+layout(std430, binding = 0) readonly buffer AtlasLights { AtlasLight lights[]; };
+uniform int sceneLightCount;
+uniform vec3 sceneAmbientColor;
+uniform bool receiveShadows;
+uniform sampler2DArray shadowMaps;
+```
+
+Iterate from 0 up to but excluding `sceneLightCount`. A negative count selects fallback lighting. An empty scene has count zero. Only sample shadows when `receiveShadows` is true and the layer is nonzero. Positive layers select a single view, negative layers select six faces. The first texture layer is `int(abs(layer)) - 1`. Legacy uniform arrays still work with the count limited to the smallest active array, at most 16.
 
 `Renderer.editLight(id, {intensity = 0.5})` changes only the intensity. Omitted fields keep their current values. `Renderer.updateLight` still replaces the full light and requires its type. Buffered and immediate 3D draws use scene lighting once it has been enabled through `addLight` or `ambient`.
 
-`Renderer.ambient(rgb)` sets the global ambient color. `Renderer.addLight(options)` returns a light ID. Use `Renderer.removeLight(id)` to remove it and get a boolean success value. The scene holds up to 16 lights. Calling either ambient or addLight enables scene lighting. Removing the last light leaves ambient lighting active.
+`Renderer.ambient(rgb)` sets the global ambient color. `Renderer.addLight(options)` returns a light ID. Use `Renderer.removeLight(id)` to remove it and get a boolean success value. Scene light storage grows dynamically. Calling either ambient or addLight enables scene lighting. Removing the last light leaves ambient lighting active.
 
 ```lua
 local sun = Renderer.addLight({
@@ -213,7 +373,7 @@ Light types are `"directional"`, `"point"` and `"spot"`. All take `color` and `i
 
 #### Scene shadows
 
-The DrawBuffer prepares shadows for all participating directional, point and spot lights, up to the scene limit of 16 lights. A shadow dims only that light's direct diffuse and specular contribution. Ambient illumination and other lights remain independent.
+The DrawBuffer prepares shadows for participating directional, point and spot lights within the scene’s shadow budget. A shadow dims only that light's direct diffuse and specular contribution. Ambient illumination and other lights remain independent.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -238,6 +398,8 @@ Renderer.updateMaterial(floorMesh, {castShadows = false})
 Renderer.RegisterRenderable(floorMesh)
 Renderer.RegisterRenderable(cubeMesh)
 ```
+
+The default budget is 96 shadow faces, capped by the GPU array-layer limit. Atlas considers lights in insertion order and skips shadow allocation for lights whose faces do not fit. They still illuminate the scene. Zero disables shadow maps. Use `Renderer.setShadowBounds({layerBudget = 24})` to adjust it.
 
 Directional bounds default to `{-10, -5, -10}` through `{10, 10, 10}` in world units. Local lights use their own position and range, with a near plane at 0.1% of range. A spotlight also uses its rotation and outer half angle. Resolution defaults to 1024 × 1024 per view. Point lights and spotlights with an outer half angle of at least 85° use six views each. Other lights use one. Lower resolution or disable shadows on fill lights to reduce GPU memory use.
 
@@ -264,7 +426,7 @@ Use the case-sensitive [KeyCode names](Definitions/AtlasLib.lua) as strings, inc
 
 ### Lua Physics
 
-Bodies are plain tables. Both queries use current values and leave the tables unchanged. Set `shape` and any transform fields, plus `velocity` in units per second, `mass` (default 1, zero is static) and `restitution` (0 to 1, default 0).
+Bodies are plain tables. Queries read the current values and leave the tables unchanged. Set `shape` and any transform fields, plus `velocity` in units per second, `mass` (default 1, zero is static) and `restitution` (0 to 1, default 0).
 
 | Shape | Local geometry |
 | --- | --- |
@@ -287,4 +449,49 @@ if hit then
 end
 ```
 
-The game controls integration, gravity and substeps. Pass a body's table directly as the transform to `Renderer.draw` to display its current pose.
+#### Scene simulation
+
+Every Lua scene has one physics world. [GameObjects](#gameobjects) synchronize poses automatically. The following example controls standalone bodies and meshes directly. The engine DLL contains the solver and the packager includes its license.
+
+```lua
+local scene = {}
+local cubeId, mesh
+
+function scene.Start()
+    Physics.addBody({shape="aabb", mass=0, scale={10,1,10}, position={0,-0.5,0}, restitution=0.6})
+    cubeId = Physics.addBody({
+        shape="obb", position={0,3,0}, restitution=0.6, friction=0.8,
+        lockRotationX=true, lockRotationZ=true, angularVelocity={0,5,0}
+    })
+    mesh = Renderer.create("cube")
+    Renderer.RegisterRenderable(mesh)
+end
+
+function scene.Update(dt)
+    if Input.GetDown("Space") then Physics.resetBody(cubeId, {0,3,0}) end
+    Physics.step(math.min(dt, 0.1))
+    local position, _, quaternion = Physics.bodyMotion(cubeId)
+    Renderer.updateTransform(mesh, {position=position, quaternion=quaternion})
+end
+```
+
+The world copies each body. Zero mass creates a static collider. Dynamic bodies use gravity of −9.81 scene units/s² along Y. Spheres, capsules and oriented boxes rotate freely by default. AABBs stay axis-aligned. Set `lockRotationX`, `lockRotationY` or `lockRotationZ` to true before adding a body to block spin about those world axes. Locks constrain angular velocity and collision impulses. Set all three to keep the initial orientation.
+
+`angularVelocity` uses world radians per second, initially zero. `friction` defaults to 0.5 and accepts finite nonnegative values. Contacts use the geometric mean of both surfaces, so zero on either surface permits frictionless sliding. These settings apply to simulation. Standalone pair responses retain their linear, frictionless behavior.
+
+A gravity factor of zero lets the player fly. Restitution uses the lower value of each pair. Set it on both surfaces to get a bounce. Simulation requires positive radii and box dimensions. The standalone queries also accept zero dimensions.
+
+Step once per update with elapsed seconds in [0, 1]. Atlas subdivides the interval into steps of at most 1/120 second. The solver handles collision response automatically. Each world accepts up to 1024 bodies and reports an error if it runs out of body or contact capacity. IDs belong to one world and expire on removal. The textured cube tumbles freely. The orange crate slides and spins around Y with X and Z locked. Press **Space** to replay or **G** to toggle crate friction between 0.8 and 0 and restart the comparison.
+
+| Function | Behavior |
+| --- | --- |
+| `Physics.addBody(options)` | Returns a scene-local ID. The optional `gravityFactor` field defaults to 1. |
+| `Physics.bodyMotion(id)` | Returns position, linear velocity, quaternion (W, X, Y, Z) and angular velocity as four tables, in order. |
+| `Physics.setAngularVelocity(id, vector)` | Sets a dynamic body’s world spin in radians per second, respecting locks. |
+| `Physics.setFriction(id, coefficient)` | Updates a static or dynamic surface. |
+| `Physics.setVelocity(id, velocity)` | Replaces a dynamic body's world velocity. |
+| `Physics.resetBody(id, position, velocity)` | Teleports, restores initial orientation and clears spin. Omit velocity to start at rest. |
+| `Physics.hadContact(a, b)` | Reads the last solver substep for two IDs. Sleeping pairs may leave the contact cache. |
+| `Physics.removeBody(id)` | Releases the body and returns false for an unknown ID. Other lookups raise an error. |
+
+AABBs accept per-axis scale. Use uniform scale for spheres, capsules and OBBs. Keep your own scale and orientation when updating a mesh position.

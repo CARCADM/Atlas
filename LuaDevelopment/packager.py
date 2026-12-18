@@ -24,7 +24,7 @@ BYTECODE_HEADER = b"\x1bLua\x54\x00\x19\x93\r\n\x1a\n\x04\x08\x08" + struct.pack
 RUNTIME_FILES = (
     "Launcher.exe", "luac.exe", "AtlasEngine.dll", "msvcp140.dll", "msvcp140_2.dll",
     "vcruntime140.dll", "vcruntime140_1.dll", "Licenses/Lua.txt", "Licenses/SDL.txt",
-    "Licenses/GLM.txt", "Licenses/GLAD.txt",
+    "Licenses/GLM.txt", "Licenses/GLAD.txt", "Licenses/Jolt.txt",
 )
 OUTPUT_DIRECTORIES = {"build", "builds", "dist", "out", "debug", "release"}
 SKIP_DIRECTORIES = {"node_modules", "__pycache__", "cache", "cmakefiles", "temp", "tmp"}

@@ -2,12 +2,9 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <string>
 
 SceneLighting::LightId SceneLighting::addLight(const Light& light)
 {
-    if (lights_.size() == maxLights)
-        throw std::length_error("Scene lighting supports up to " + std::to_string(maxLights) + " lights");
     if (nextId_ == 0)
         throw std::overflow_error("Scene light IDs are exhausted");
     lights_.push_back({nextId_, light});
@@ -25,16 +22,20 @@ bool SceneLighting::removeLight(LightId id)
 
 Light& SceneLighting::light(LightId id)
 {
-    for (auto& entry : lights_) {
-        if (entry.id == id) return entry.light;
-    }
-    throw std::out_of_range("No light with that ID in this scene");
+    return lights_[indexOf(id)].light;
 }
 
 const Light& SceneLighting::light(LightId id) const
 {
-    for (const auto& entry : lights_) {
-        if (entry.id == id) return entry.light;
-    }
-    throw std::out_of_range("No light with that ID in this scene");
+    return lights_[indexOf(id)].light;
+}
+
+std::size_t SceneLighting::indexOf(LightId id) const
+{
+    // IDs only increase and removal preserves order. Animating many lights needs no secondary index.
+    const auto found = std::lower_bound(lights_.begin(), lights_.end(), id,
+        [](const Entry& entry, LightId value) { return entry.id < value; });
+    if (found == lights_.end() || found->id != id)
+        throw std::out_of_range("No light with that ID in this scene");
+    return static_cast<std::size_t>(found - lights_.begin());
 }

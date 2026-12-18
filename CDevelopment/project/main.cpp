@@ -1,15 +1,15 @@
 #include "AtlasLib.hpp"
+#include "lighting.hpp"
+#include <string_view>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cmath>
 #include <exception>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iostream>
 #include <optional>
 #include <thread>
-#include <vector>
 
 // Mouse look and movement are playground behavior, independent of the renderer.
 struct FlyCamera {
@@ -60,49 +60,10 @@ PhysicsObject staticBox(Vector position, Vector size, float restitution = 0.0f)
     return box;
 }
 
-bool resolveContact(PhysicsObject& moving, const PhysicsObject& obstacle)
-{
-    const auto collision = moving.testCollision(obstacle);
-    if (!collision) return false;
-    moving.transform.position = Math::add(moving.transform.position, collision->first.positionCorrection);
-    moving.velocity = Math::add(moving.velocity, collision->first.velocityChange);
-    return true;
-}
-
-// Keep each player step shorter than the capsule radius for discrete collision checks.
-bool movePlayer(PhysicsObject& player, const PhysicsObject& floor, const PhysicsObject& wall, float deltaSeconds)
-{
-    const float duration = std::min(deltaSeconds, 0.1f);
-    constexpr float maxStepDistance = 0.12f;
-    const int steps = std::max(1, static_cast<int>(std::ceil(Math::length(player.velocity) *
-                                                            duration / maxStepDistance)));
-    const float step = duration / static_cast<float>(steps);
-    bool touchedWall = false;
-    for (int i = 0; i < steps; ++i) {
-        player.transform.position = Math::add(player.transform.position, Math::multiply(player.velocity, step));
-        resolveContact(player, floor);
-        if (resolveContact(player, wall)) touchedWall = true;
-    }
-    return touchedWall;
-}
-
-void dropCube(PhysicsObject& cube, const PhysicsObject& floor, float deltaSeconds)
-{
-    constexpr float gravity = 9.81f;
-    const float duration = std::min(deltaSeconds, 0.1f);
-    const int steps = std::max(1, static_cast<int>(std::ceil(duration * 120.0f)));
-    const float step = duration / static_cast<float>(steps);
-    for (int i = 0; i < steps; ++i) {
-        cube.velocity.y -= gravity * step;
-        cube.transform.position.y += cube.velocity.y * step;
-        resolveContact(cube, floor);
-    }
-}
-
 // Declare the window first so the meshes are destroyed before it.
 void runScene()
 {
-    Window mainWindow("AtlasEngine Playground | WASD: move | Space: drop cube | 1/2/3: lights",
+    Window mainWindow("AtlasEngine Playground | WASD: move | Space: replay | G: toggle grip | 1/2/3: lights",
                       960, 640, WindowFlags::Resizable);
     Core::setBackfaceCulling(true);
 
@@ -112,21 +73,21 @@ void runScene()
 
     const Vector eyeOffset{0.0f, 0.65f, 0.0f};
     PhysicsObject player(Collision{Collisions::Capsule{{0.0f, -0.45f, 0.0f}, {0.0f, 0.45f, 0.0f}, 0.28f}});
+    player.lockRotationX = player.lockRotationY = player.lockRotationZ = true;
+    player.friction = 0;
     player.transform.position = {0.0f, 0.73f, 7.0f};
 
     const auto floor = staticBox({0.0f, -0.15f, 0.0f}, {14.0f, 0.3f, 16.0f}, 0.65f);
     const auto wall = staticBox({0.0f, 0.85f, -0.65f}, {1.1f, 1.7f, 0.6f});
-    auto floorMesh = Renderer::cube();
-    floorMesh.transform = floor.transform;
-    floorMesh.material.baseColor = {0.42f, 0.49f, 0.54f};
-    auto wallMesh = Renderer::cube();
-    wallMesh.transform = wall.transform;
+    PhysicsWorld world;
+    GameObject controller(world, player, 0.0f);
 
     ShaderCompiler shaders;
     Material custom;
     custom.shader = shaders.registerShader("shaders/example.atlas");
     custom.baseColor = {0.9f, 0.12f, 0.16f};
-    auto triangle = Renderer::triangle();
+    GameObject triangleObject(Renderer::triangle());
+    auto& triangle = triangleObject.renderable();
     triangle.material = custom;
     triangle.transform.position = {-3.35f, 2.18f, -1.4f};
     const auto triangleTilt = Math::fromEulerDegrees({0.0f, 0.0f, 15.0f});
@@ -134,25 +95,46 @@ void runScene()
 
     // One image demonstrates repeat sampling, textured lighting, and an unlit panel.
     const auto textTexture = Texture::load2D("TextTexture.jpg");
-    floorMesh.material.texture2D.image = textTexture;
-    floorMesh.material.texture2D.sampling.wrapU = TextureWrap::Repeat;
-    floorMesh.material.texture2D.sampling.wrapV = TextureWrap::Repeat;
-    floorMesh.uvRegion.scale = {7.0f, 8.0f};
     const float textureAspect = static_cast<float>(textTexture.width()) / textTexture.height();
     const float textWidth = std::min(1.55f, 1.2f * textureAspect);
-    auto rectangle = Renderer::rectangle(textWidth, textWidth / textureAspect);
+    GameObject panel(Renderer::rectangle(textWidth, textWidth / textureAspect));
+    auto& rectangle = panel.renderable();
     rectangle.transform.position = {3.15f, 2.18f, -1.4f};
     rectangle.material.texture2D.image = textTexture;
 
     constexpr float cubeSize = 0.85f;
     const Vector dropPosition{-1.85f, 2.4f, 0.3f};
-    PhysicsObject fallingCube(Collision{Collisions::AABB{Vector(-cubeSize / 2), Vector(cubeSize / 2)}},
+    PhysicsObject fallingCube(Collision{Collisions::OBB{{}, Vector(cubeSize / 2), {}}},
                               1.0f, 0.65f);
     fallingCube.transform.position = dropPosition;
-    auto cubeMesh = Renderer::cube(cubeSize);
-    cubeMesh.material.texture2D.image = textTexture;
+    fallingCube.angularVelocity = {3, 2, 4};
+    fallingCube.friction = 0.8f;
 
-    auto prism = Renderer::prism(0.63f, 0.8f, 5);
+    GameObject ground(world, Renderer::cube(), floor);
+    ground.material().baseColor = {0.42f, 0.49f, 0.54f};
+    ground.material().texture2D.image = textTexture;
+    ground.material().texture2D.sampling.wrapU = TextureWrap::Repeat;
+    ground.material().texture2D.sampling.wrapV = TextureWrap::Repeat;
+    ground.renderable().uvRegion.scale = {7.0f, 8.0f};
+    ground.material().castShadows = false;
+    GameObject cube(world, Renderer::cube(cubeSize), fallingCube);
+    cube.material().texture2D.image = textTexture;
+
+    // The sliding crate can spin around Y while remaining upright.
+    const Vector cratePosition{-3.4f, 0.45f, -1.5f};
+    auto crate = fallingCube;
+    crate.transform.position = cratePosition;
+    crate.setMass(0.6f);
+    crate.lockRotationX = crate.lockRotationZ = true;
+    crate.angularVelocity = {0, 5, 0};
+    crate.velocity = {0, 0, 3};
+    bool grip = true;
+    GameObject slider(world, Renderer::cube(cubeSize), crate);
+    slider.material().baseColor = {0.9f, 0.42f, 0.12f};
+    GameObject barrier(world, Renderer::cube(), wall);
+
+    GameObject decoration(Renderer::prism(0.63f, 0.8f, 5));
+    auto& prism = decoration.renderable();
     prism.transform.position = {1.9f, 0.84f, 0.0f};
     prism.transform.rotation = Math::fromEulerDegrees({12.0f, -30.0f, 0.0f});
     prism.material.baseColor = {0.32f, 0.29f, 0.85f};
@@ -188,11 +170,8 @@ void runScene()
     for (std::size_t i = 0; i < demoLights.size(); ++i)
         lightIds[i] = sceneLights.addLight(demoLights[i]);
     sceneLights.shadowBounds = {{-7, -0.3f, -8}, {7, 3.5f, 8}};
-    Renderer::setDrawBufferScene(&sceneLights);
-    floorMesh.material.castShadows = false;
+    sceneLights.activate();
     prism.material.castShadows = false;
-    for (const Renderer* mesh : {&floorMesh, &cubeMesh, &prism, &wallMesh})
-        Renderer::RegisterRenderable(*mesh);
 
     bool flipped = false;
     bool useCustomMaterial = true;
@@ -202,10 +181,23 @@ void runScene()
             break;
         }
         const float deltaSeconds = Engine::GetDeltaTimeF();
-        player.velocity = camera.update(mainWindow);
-        const bool touchedWall = movePlayer(player, floor, wall, deltaSeconds);
-        camera.viewer.transform.position = Math::add(player.transform.position, eyeOffset);
-        wallMesh.material.baseColor = touchedWall ? glm::vec3(1.0f, 0.53f, 0.13f) :
+        const bool toggleGrip = Input::GetDown(KeyCode::G);
+        if (toggleGrip) {
+            grip = !grip;
+            slider.setFriction(grip ? crate.friction : 0.0f);
+        }
+        if (toggleGrip || Input::GetDown(KeyCode::Space)) {
+            cube.resetBody(dropPosition);
+            cube.setAngularVelocity(fallingCube.angularVelocity);
+            slider.resetBody(cratePosition, crate.velocity);
+            slider.setAngularVelocity(crate.angularVelocity);
+        }
+        controller.setVelocity(camera.update(mainWindow));
+        world.step(std::min(deltaSeconds, 0.1f));
+
+        camera.viewer.transform.position = Math::add(controller.transform().position, eyeOffset);
+        const bool touchedWall = controller.hadContact(barrier);
+        barrier.material().baseColor = touchedWall ? glm::vec3(1.0f, 0.53f, 0.13f) :
                                                    glm::vec3(0.13f, 0.50f, 0.43f);
 
         for (std::size_t i = 0; i < lightKeys.size(); ++i) {
@@ -235,12 +227,6 @@ void runScene()
         prism.transform.rotation = Math::compose(turn, prism.transform.rotation);
         if (Input::GetPressed(KeyCode::Left)) triangle.transform.position.x -= deltaSeconds;
         if (Input::GetPressed(KeyCode::Right)) triangle.transform.position.x += deltaSeconds;
-        if (Input::GetDown(KeyCode::Space)) {
-            fallingCube.transform.position = dropPosition;
-            fallingCube.velocity = {};
-        }
-        dropCube(fallingCube, floor, deltaSeconds);
-        cubeMesh.transform = fallingCube.transform;
         if (Input::GetDown(KeyCode::M)) {
             useCustomMaterial = !useCustomMaterial;
             if (useCustomMaterial) triangle.material = custom;
@@ -251,19 +237,18 @@ void runScene()
             const auto size = mainWindow.pixelSize();
             camera.viewer.projection = glm::perspective(Math::radians(45.0f),
                 Viewport::aspectRatio(size.x, size.y), 0.1f, 100.0f);
-            triangle.draw();
-            rectangle.draw();
             mainWindow.present();
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
-int main(int, char**)
+int main(int argc, char** argv)
 {
     try {
         Assets::setRoot(PLAYGROUND_ASSET_DIR);
-        runScene();
+        if (argc > 1 && std::string_view(argv[1]) == "--physics") runScene();
+        else runLightingScene();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

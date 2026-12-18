@@ -1,10 +1,14 @@
+-- Switch to the physics and input playground by setting this to true.
+local physics = false
+
 ---@type AtlasApplication
 local game = {
     window = {
-        title = "AtlasEngine Lua Playground | WASD: move | Space: drop cube | 1/2/3: lights",
-        width = 960, height = 640, vsync = true
+        title = physics and "Atlas | WASD to move | Space to replay | G to toggle grip"
+            or "Atlas | Roughness increases right | Metal at top | Space toggles 24 lamps",
+        width = 1080, height = 720, vsync = true
     },
-    scripts = { (require("scripts.Playground")) }
+    scripts = { (require(physics and "scripts.Playground" or "scripts.Lighting")) }
 }
 
 return game
